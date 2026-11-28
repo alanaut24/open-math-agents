@@ -94,7 +94,7 @@ private theorem any_factor_sound {F : List ℕ} {v : ℕ}
 theorem hasFactor_sound {F : List ℕ} {v : ℕ} (h : hasFactor F v = true) :
     ∃ f : ℕ, 1 < f ∧ f < v ∧ f ∣ v := by
   unfold hasFactor at h
-  rcases Bool.or_eq_true.mp h with hsmall | hlarge
+  rcases Bool.or_eq_true_iff.mp h with hsmall | hlarge
   · exact any_factor_sound hsmall
   · dsimp only at hlarge
     by_cases h1 : Nat.gcd v witnessProduct = 1
