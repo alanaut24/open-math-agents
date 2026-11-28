@@ -1,0 +1,171 @@
+name: erdos1052-diagnostic
+run-name: "Diagnostic W6 microchunks (pinned source)"
+on:
+  push:
+    branches: ["oma/diagnostic-erdos1052"]
+    paths: [".github/workflows/oma-diagnostic-erdos1052.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: erdos1052-diagnostic
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      ELAN_HOME: /mnt/oma/elan
+      OMA_FC: /mnt/oma/fc
+      LEAN_NUM_THREADS: "1"
+      PROJECT_COMMIT: 1d213f09ff9703da79f5b96896fd87d1795c032d
+      PROOF_COMMIT: 40d834bf41527986778130976937947931bc02aa
+      FC_COMMIT: 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+      PROOF_FILE: proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H2.R1.H2.R1.H1.R1.H1.lean
+    steps:
+      - name: Read pinned public project checker
+        uses: actions/checkout@v4
+        with:
+          repository: lefttosolve2/open-math-agents
+          ref: 1d213f09ff9703da79f5b96896fd87d1795c032d
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: |
+            tools
+            data
+            reductions
+            statements
+      - name: Read fixed submitted proof and lint
+        run: |
+          set -euo pipefail
+          mkdir -p diagnostics "$(dirname "$PROOF_FILE")"
+          git fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git "$PROOF_COMMIT"
+          git show "FETCH_HEAD:$PROOF_FILE" > "$PROOF_FILE"
+          printf '%s  %s\n' 8981fd5a87de8c5ef2771dd5066f00b7b78c545a6d389328f5269726981112ee "$PROOF_FILE" | sha256sum --check -
+          git rev-parse HEAD > diagnostics/project-commit.txt
+          git rev-parse FETCH_HEAD > diagnostics/proof-commit.txt
+          sha256sum "$PROOF_FILE" tools/check.sh > diagnostics/source-sha256.txt
+          python3 -I tools/lint.py "$PROOF_FILE" data/catalog.json | tee diagnostics/lint.json
+          ACTUAL_PIN=$(python3 -I -c 'import json;print(json.load(open("data/catalog.json"))["meta"]["upstreamCommit"])')
+          test "$ACTUAL_PIN" = "$FC_COMMIT"
+      - name: Prepare pinned formal-conjectures
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /mnt/oma
+          sudo chown "$(id -u):$(id -g)" /mnt/oma
+          git init -q "$OMA_FC"
+          git -C "$OMA_FC" remote add origin https://github.com/google-deepmind/formal-conjectures
+          git -C "$OMA_FC" fetch -q --depth 1 origin "$FC_COMMIT"
+          git -C "$OMA_FC" checkout -q FETCH_HEAD
+          test "$(cat "$OMA_FC/lean-toolchain")" = leanprover/lean4:v4.33.1
+      - name: Restore existing fork cache if present
+        uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: |
+            /mnt/oma/elan
+            /mnt/oma/fc/.lake
+          key: lean-mnt-v1-9097e2f90e66d2f6244209cb1c07f7120d17ec53
+      - name: Download pinned Lean and Mathlib on GitHub runner
+        env:
+          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          echo "$ELAN_HOME/bin" >> "$GITHUB_PATH"
+          retry() { for attempt in 1 2 3 4; do "$@" && return 0; echo "setup attempt $attempt failed"; sleep $((attempt * 20)); done; return 1; }
+          if [ "$CACHE_HIT" != true ]; then
+            if [ ! -x "$ELAN_HOME/bin/lake" ]; then
+              retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+              retry sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+            fi
+            cd "$OMA_FC"
+            retry "$ELAN_HOME/bin/lake" exe cache get
+          fi
+          cd "$OMA_FC"
+          "$ELAN_HOME/bin/lean" --version
+          df -h / /mnt
+          free -m
+      - name: Run unchanged checker with live phase and memory diagnostics
+        run: |
+          set -euo pipefail
+          DIAG_DIR="$GITHUB_WORKSPACE/diagnostics"
+          DIAG_BIN="$RUNNER_TEMP/oma-diagnostic-bin"
+          mkdir -p "$DIAG_BIN"
+          REAL_LAKE="$ELAN_HOME/bin/lake"
+          cat > "$DIAG_BIN/lake" <<'WRAPPER'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          phase=lake
+          args=("$@")
+          if [ "${1:-}" = build ]; then phase=imports; fi
+          if [ "${1:-}" = env ] && [ "${2:-}" = lean ]; then
+            phase=proof
+            shift 2
+            args=(env lean --profile --memory=6144 "$@")
+          fi
+          printf '%s PHASE %s START\n' "$(date -u +%FT%TZ)" "$phase" >&3
+          /usr/bin/time -v -o "$DIAG_DIR/$phase.time" "$REAL_LAKE" "${args[@]}" 2>&1 | python3 -u -c '
+          import os, sys
+          log = open(sys.argv[1], "wb")
+          console = os.fdopen(3, "wb", closefd=False)
+          while block := sys.stdin.buffer.read1(65536):
+              for output in (sys.stdout.buffer, console, log):
+                  output.write(block)
+                  output.flush()
+          ' "$DIAG_DIR/$phase.log"
+          rc=${PIPESTATUS[0]}
+          printf '%s PHASE %s END exit=%s\n' "$(date -u +%FT%TZ)" "$phase" "$rc" >&3
+          cat "$DIAG_DIR/$phase.time" >&3
+          exit "$rc"
+          WRAPPER
+          chmod +x "$DIAG_BIN/lake"
+          cat > "$DIAG_BIN/driver" <<'DRIVER'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          cd "$DIAG_WORKSPACE"
+          exec 3>&1
+          printf '%s CHECKER START; thread-pool=1; cgroup=6G; proof-Lean-cap=6144MB\n' "$(date -u +%FT%TZ)" >&3
+          bash tools/check.sh "$PROOF_FILE" "$DIAG_DIR/verdict.json"
+          rc=$?
+          printf '%s CHECKER END exit=%s\n' "$(date -u +%FT%TZ)" "$rc" >&3
+          exit "$rc"
+          DRIVER
+          chmod +x "$DIAG_BIN/driver"
+          # Same cgroup mechanism as the project's batch_check.sh. Require the cap here.
+          CAP=(sudo -n systemd-run --quiet --scope -p MemoryMax=6G -p MemorySwapMax=0 --uid="$(id -u)" --gid="$(id -g)" --)
+          "${CAP[@]}" /usr/bin/true
+          (
+            while true; do
+              date -u +%FT%TZ
+              ps -eo pid,ppid,rss,etime,comm --sort=-rss | head -n 14 || true
+              free -m
+              df -h / /mnt
+              sleep 15
+            done
+          ) > >(tee "$DIAG_DIR/resources.log") 2>&1 &
+          MONITOR_PID=$!
+          trap 'kill "$MONITOR_PID" 2>/dev/null || true' EXIT
+          set +e
+          "${CAP[@]}" /usr/bin/env \
+            ELAN_HOME="$ELAN_HOME" OMA_FC="$OMA_FC" LEAN_NUM_THREADS=1 \
+            PATH="$DIAG_BIN:$PATH" REAL_LAKE="$REAL_LAKE" DIAG_DIR="$DIAG_DIR" \
+            DIAG_WORKSPACE="$GITHUB_WORKSPACE" PROOF_FILE="$PROOF_FILE" \
+            /bin/bash "$DIAG_BIN/driver"
+          rc=$?
+          set -e
+          printf '%s CAPPED CHECK EXIT=%s\n' "$(date -u +%FT%TZ)" "$rc" | tee "$DIAG_DIR/process-exit.txt"
+          if [ ! -s "$DIAG_DIR/verdict.json" ]; then
+            DIAG_EXIT="$rc" python3 -I -c 'import json,os;json.dump({"verdict":"fault","reason":"diagnostic checker exited before verdict; inspect phase/RSS logs","processExit":int(os.environ["DIAG_EXIT"])},open("diagnostics/verdict.json","w"))'
+          fi
+          cat "$DIAG_DIR/verdict.json"
+      - name: Upload diagnostic logs and verdict
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: erdos1052-diagnostic
+          path: diagnostics/
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Report checker result
+        if: always()
+        run: |
+          python3 -I -c 'import json,pathlib,sys;p=pathlib.Path("diagnostics/verdict.json");d=json.loads(p.read_text()) if p.exists() else {"verdict":"fault","reason":"setup failed before checker"};print(json.dumps(d));sys.exit(0 if d.get("verdict")=="accepted" else 1)'
