@@ -85,7 +85,7 @@ def hasFactor (F : List ℕ) (v : ℕ) : Bool :=
 theorem hasFactor_sound {F : List ℕ} {v : ℕ} (h : hasFactor F v = true) :
     ∃ f : ℕ, 1 < f ∧ f < v ∧ f ∣ v := by
   unfold hasFactor at h
-  rcases Bool.or_eq_true.mp h with hsmall | hlarge
+  rcases Bool.or_eq_true_iff.mp h with hsmall | hlarge
   · simp only [List.any_eq_true, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hsmall
     obtain ⟨f, _, ⟨hf1, hfv⟩, hmod⟩ := hsmall
     exact ⟨f, hf1, hfv, Nat.dvd_of_mod_eq_zero hmod⟩
