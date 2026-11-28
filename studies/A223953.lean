@@ -1582,3 +1582,5 @@ theorem solution :
   ⟨SixRows.gf, SixRows.recurrence⟩
 
 end OMA.S_oeis_a223953
+
+#print axioms OMA.S_oeis_a223953.solution
