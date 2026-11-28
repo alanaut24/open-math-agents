@@ -1477,3 +1477,5 @@ theorem solution :
   ⟨SevenRows.closed_form, SevenRows.gf, SevenRows.recurrence⟩
 
 end OMA.S_oeis_a223954
+
+#print axioms OMA.S_oeis_a223954.solution
