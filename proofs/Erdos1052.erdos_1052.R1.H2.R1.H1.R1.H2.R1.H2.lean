@@ -738,7 +738,8 @@ theorem residual_facts {a : ℕ} {Q : Finset ℕ}
         (Prime.dvd_finsetProd_iff (by norm_num : Nat.Prime 5).prime _).mp h5prod
       have hqeq : 5 = q :=
         (Nat.prime_dvd_prime_iff_eq (by norm_num) (hQ q hqQ).1).mp h5q
-      exact h5 (hqeq ▸ hqQ)
+      subst q
+      exact h5 hqQ
 
 theorem residual_excluded {P : Finset ℕ} (h5 : 5 ∉ P) :
     ∀ y ∈ ([5, 79, 157, 313] : List ℕ), y ∉ P \ fixedPrimes := by
