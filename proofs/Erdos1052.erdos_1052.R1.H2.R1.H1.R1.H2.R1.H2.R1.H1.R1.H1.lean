@@ -29,6 +29,32 @@ def subProds : List ℕ → List ℕ
   | [] => [1]
   | c :: t => subProds t ++ (subProds t).map (fun d => c * d)
 
+/-- Generate only subproducts that can fit the current candidate window.
+The harmless empty product is retained even for N=0. -/
+def subProdsLe (N : ℕ) : List ℕ → List ℕ
+  | [] => [1]
+  | c :: t =>
+      let D := subProdsLe N t
+      D ++ ((D.map (fun d => c * d)).filter (fun d => decide (d ≤ N)))
+
+theorem mem_subProdsLe (N : ℕ) : ∀ (l : List ℕ), (∀ c ∈ l, 1 ≤ c) →
+    ∀ d : ℕ, d ∈ subProds l → d ≤ N → d ∈ subProdsLe N l
+  | [], _, d, hd, _ => by simpa only [subProds, subProdsLe] using hd
+  | c :: t, hl, d, hd, hle => by
+    have ht : ∀ x ∈ t, 1 ≤ x := fun x hx => hl x (List.mem_cons_of_mem _ hx)
+    simp only [subProds, List.mem_append, List.mem_map] at hd
+    rw [subProdsLe, List.mem_append]
+    rcases hd with hd | ⟨u, hu, rfl⟩
+    · exact Or.inl (mem_subProdsLe N t ht d hd hle)
+    · have huN : u ≤ N := by
+        have humul : u ≤ c * u := by
+          simpa only [one_mul] using Nat.mul_le_mul_right u (hl c List.mem_cons_self)
+        exact humul.trans hle
+      refine Or.inr ?_
+      simp only [List.mem_filter, List.mem_map, decide_eq_true_eq]
+      exact ⟨⟨u, mem_subProdsLe N t ht u hu huN, rfl⟩, hle⟩
+
+
 /-- The open members of `X`: not closed, and dividing no `x + 1` with `x` in `X`. -/
 def opens (X : List ℕ) : List ℕ :=
   X.filter (fun c => X.all (fun x => (x + 1) % c != 0))
@@ -45,7 +71,7 @@ def candOk (X Y F : List ℕ) (N' v : ℕ) : Bool :=
 only number `2 ^ i * 5 ^ j * d - 1` in `[N, 2 * N)` is harmless. -/
 def winOk (X Y F : List ℕ) (N N' : ℕ) : Bool :=
   decide (N' < 2 * N) &&
-    (subProds (opens X)).all (fun d => (List.range 3).all (fun j =>
+    (subProdsLe N (opens X)).all (fun d => (List.range 3).all (fun j =>
       (5 ^ j * succProd X) % 5 ^ 3 == 0 || decide (N < 5 ^ j * d) ||
         candOk X Y F N' (2 ^ (Nat.log2 (N / (5 ^ j * d)) + 1) * (5 ^ j * d) - 1)))
 
@@ -226,7 +252,13 @@ theorem extend {m : ℕ} {P : Finset ℕ} (C : Ctx P m) {X Y F : List ℕ} {N N'
     have h2 : 2 ^ 1 * (5 ^ j * d) ≤ 2 ^ i * (5 ^ j * d) :=
       Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by norm_num) hi1)
     omega
-  have h1 := hall d hmem j (List.mem_range.mpr hjL)
+  have hdN : d ≤ N := by
+    have hdw : d ≤ 5 ^ j * d := by
+      simpa only [one_mul] using Nat.mul_le_mul_right d (show 1 ≤ 5 ^ j from Nat.one_le_pow _ _ (by norm_num))
+    exact hdw.trans hwN
+  have hmemBound : d ∈ subProdsLe N (opens X) := mem_subProdsLe N _
+    (fun c hc => (C.hP c (hXP c (List.mem_filter.mp hc).1)).1.one_le) d hmem hdN
+  have h1 := hall d hmemBound j (List.mem_range.mpr hjL)
   rw [Bool.or_eq_true, Bool.or_eq_true] at h1
   rcases h1 with (h1 | h1) | h1
   · have h2 : 5 ^ 3 ∣ 5 ^ j * succProd X := Nat.dvd_of_mod_eq_zero (beq_iff_eq.mp h1)
@@ -524,7 +556,7 @@ def factors : List ℕ := [3, 5, 7, 31, 11, 13, 19, 17, 47, 29, 23, 41, 233, 71,
 /-- The least candidate not already certified harmless, capped by the window. -/
 def advance (X Y : List ℕ) (N : ℕ) : ℕ :=
   let S := succProd X
-  (subProds (opens X)).foldl (fun b d =>
+  (subProdsLe N (opens X)).foldl (fun b d =>
     (List.range 3).foldl (fun b j =>
       if (5 ^ j * S) % 5 ^ 3 == 0 || decide (N < 5 ^ j * d) then b
       else
