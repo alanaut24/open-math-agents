@@ -1376,6 +1376,7 @@ theorem recA (M : ℕ) :
   have hh := hid M
   simp only [LC, RC, Lin, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero] at hh
   rw [show M + 7 = (6 + M + 0) + 1 by omega, a_eq (6 + M + 0), show M + 8 = (6 + M + 1) + 1 by omega, a_eq (6 + M + 1), show M + 9 = (6 + M + 2) + 1 by omega, a_eq (6 + M + 2), show M + 10 = (6 + M + 3) + 1 by omega, a_eq (6 + M + 3), show M + 11 = (6 + M + 4) + 1 by omega, a_eq (6 + M + 4), show M + 12 = (6 + M + 5) + 1 by omega, a_eq (6 + M + 5), show M + 13 = (6 + M + 6) + 1 by omega, a_eq (6 + M + 6), show M + 14 = (6 + M + 7) + 1 by omega, a_eq (6 + M + 7), show M + 15 = (6 + M + 8) + 1 by omega, a_eq (6 + M + 8)]
+  simp only [Nat.add_zero] at hh ⊢
   omega
 
 theorem recurrence (n : ℕ) (hn : 13 < n) : (a n : ℤ) = 8 * (a (n - 1) : ℤ) - 28 * (a (n - 2) : ℤ) + 56 * (a (n - 3) : ℤ) - 70 * (a (n - 4) : ℤ) + 56 * (a (n - 5) : ℤ) - 28 * (a (n - 6) : ℤ) + 8 * (a (n - 7) : ℤ) - (a (n - 8) : ℤ) := by
