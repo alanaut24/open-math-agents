@@ -20,6 +20,7 @@ c1a6d575005caa22d6c86daa9c16ca85a91dd80d. Its 1064 original state lists were
 compressed by sharing exact suffixes, and all lists were re-expanded and audited.
 No mathematical step of that component was changed. The dyadic-lifting lemma
 is copied from @adammcarter's accepted child reduction to avoid descendant imports.
+The odd certificate uses 23 separately checked chunks and bounded sublist products.
 All composite exclusions use explicit proper-divisor checks in Lean. No local
 Lean/Mathlib installation was used; GitHub kernel checking remains required.
 -/
@@ -34,6 +35,29 @@ open OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1
 def subProds : List ℕ → List ℕ
   | [] => [1]
   | c :: t => subProds t ++ (subProds t).map (fun d => c * d)
+
+def subProdsLe (N : ℕ) : List ℕ → List ℕ
+  | [] => [1]
+  | c :: t =>
+      let D := subProdsLe N t
+      D ++ ((D.map (fun d => c * d)).filter (fun d => decide (d ≤ N)))
+
+theorem mem_subProdsLe (N : ℕ) : ∀ (l : List ℕ), (∀ c ∈ l, 1 ≤ c) →
+    ∀ d : ℕ, d ∈ subProds l → d ≤ N → d ∈ subProdsLe N l
+  | [], _, d, hd, _ => by simpa only [subProds, subProdsLe] using hd
+  | c :: t, hl, d, hd, hle => by
+    have ht : ∀ x ∈ t, 1 ≤ x := fun x hx => hl x (List.mem_cons_of_mem _ hx)
+    simp only [subProds, List.mem_append, List.mem_map] at hd
+    rw [subProdsLe, List.mem_append]
+    rcases hd with hd | ⟨u, hu, rfl⟩
+    · exact Or.inl (mem_subProdsLe N t ht d hd hle)
+    · have huN : u ≤ N := by
+        have humul : u ≤ c * u := by
+          simpa only [one_mul] using Nat.mul_le_mul_right u (hl c List.mem_cons_self)
+        exact humul.trans hle
+      refine Or.inr ?_
+      simp only [List.mem_filter, List.mem_map, decide_eq_true_eq]
+      exact ⟨⟨u, mem_subProdsLe N t ht u hu huN, rfl⟩, hle⟩
 
 def opens (X : List ℕ) : List ℕ :=
   X.filter (fun c => X.all (fun x => (x + 1) % c != 0))
@@ -76,7 +100,7 @@ def candOk (X Y F : List ℕ) (N' v : ℕ) : Bool :=
 
 def winOk (X Y F : List ℕ) (N N' : ℕ) : Bool :=
   decide (N' < 2 * N) &&
-    (subProds (opens X)).all (fun d => (List.range 5).all (fun j =>
+    (subProdsLe N (opens X)).all (fun d => (List.range 5).all (fun j =>
       (3 ^ j * succProd X) % 3 ^ 5 == 0 || decide (N < 3 ^ j * d) ||
         candOk X Y F N' (2 ^ (Nat.log2 (N / (3 ^ j * d)) + 1) * (3 ^ j * d) - 1)))
 
@@ -245,7 +269,13 @@ theorem extend {m : ℕ} {P : Finset ℕ} (C : Ctx P m) {X Y F : List ℕ} {N N'
     have h2 : 2 ^ 1 * (3 ^ j * d) ≤ 2 ^ i * (3 ^ j * d) :=
       Nat.mul_le_mul_right _ (Nat.pow_le_pow_right (by norm_num) hi1)
     omega
-  have h1 := hall d hmem j (List.mem_range.mpr hjL)
+  have hdN : d ≤ N := by
+    have hdw : d ≤ 3 ^ j * d := by
+      simpa only [one_mul] using Nat.mul_le_mul_right d (show 1 ≤ 3 ^ j from Nat.one_le_pow _ _ (by norm_num))
+    exact hdw.trans hwN
+  have hmemBound : d ∈ subProdsLe N (opens X) := mem_subProdsLe N _
+    (fun c hc => (C.hP c (hXP c (List.mem_filter.mp hc).1)).1.one_le) d hmem hdN
+  have h1 := hall d hmemBound j (List.mem_range.mpr hjL)
   rw [Bool.or_eq_true, Bool.or_eq_true] at h1
   rcases h1 with (h1 | h1) | h1
   · have h2 : 3 ^ 5 ∣ 3 ^ j * succProd X := Nat.dvd_of_mod_eq_zero (beq_iff_eq.mp h1)
@@ -541,52 +571,351 @@ def factors : List ℕ := [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 53, 
 
 def advance (X Y : List ℕ) (N : ℕ) : ℕ :=
   let S := succProd X
-  (subProds (opens X)).foldl (fun b d =>
+  (subProdsLe N (opens X)).foldl (fun b d =>
     (List.range 5).foldl (fun b j =>
       if (3 ^ j * S) % 3 ^ 5 == 0 || decide (N < 3 ^ j * d) then b
       else
         let v := 2 ^ (Nat.log2 (N / (3 ^ j * d)) + 1) * (3 ^ j * d) - 1
         if candOk X Y factors b v then b else v) b) (2 * N - 1)
 
-def search : ℕ → List ℕ → List ℕ → ℕ → Bool
+def chunkSearch (holes : List (List ℕ × List ℕ × ℕ)) : ℕ → List ℕ → List ℕ → ℕ → Bool
   | 0, _, _, _ => false
   | fuel + 1, X, Y, N =>
-      if upOk X = true then true
+      if (X, Y, N) ∈ holes then true
+      else if upOk X = true then true
       else if lowOk X N = true then true
       else
         let N' := advance X Y N
-        if N < N' then winOk X Y factors N N' && search fuel X Y N'
-        else decide (N ∉ X) && search fuel (N :: X) Y N && search fuel X (N :: Y) N
+        if N < N' then winOk X Y factors N N' && chunkSearch holes fuel X Y N'
+        else decide (N ∉ X) && chunkSearch holes fuel (N :: X) Y N && chunkSearch holes fuel X (N :: Y) N
 
-theorem search_sound {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+theorem chunk_sound {m : ℕ} {P : Finset ℕ} (C : Ctx P m) (holes : List (List ℕ × List ℕ × ℕ))
+    (hh : ∀ A B k, (A, B, k) ∈ holes → St P A B k → False) :
     ∀ (fuel : ℕ) (X Y : List ℕ) (N : ℕ),
-      search fuel X Y N = true → St P X Y N → False
-  | 0, _, _, _, h, _ => by simp [search] at h
+      chunkSearch holes fuel X Y N = true → St P X Y N → False
+  | 0, _, _, _, h, _ => by simp [chunkSearch] at h
   | fuel + 1, X, Y, N, h, hs => by
+      by_cases hhole : (X, Y, N) ∈ holes
+      · exact hh X Y N hhole hs
       by_cases hu : upOk X = true
       · exact up_kill C hs hu
       by_cases hl : lowOk X N = true
       · exact low_kill C hs hl
       by_cases hw : N < advance X Y N
-      · have hh : winOk X Y factors N (advance X Y N) = true ∧
-            search fuel X Y (advance X Y N) = true := by
-          simpa only [search, if_neg hu, if_neg hl, if_pos hw, Bool.and_eq_true] using h
-        exact search_sound C fuel X Y (advance X Y N) hh.2 (extend C hs hh.1)
-      · have hh : (N ∉ X ∧ search fuel (N :: X) Y N = true) ∧
-            search fuel X (N :: Y) N = true := by
-          simpa only [search, if_neg hu, if_neg hl, if_neg hw, Bool.and_eq_true,
+      · have hstep : winOk X Y factors N (advance X Y N) = true ∧
+            chunkSearch holes fuel X Y (advance X Y N) = true := by
+          simpa only [chunkSearch, if_neg hhole, if_neg hu, if_neg hl, if_pos hw, Bool.and_eq_true] using h
+        exact chunk_sound C holes hh fuel X Y (advance X Y N) hstep.2 (extend C hs hstep.1)
+      · have hstep : (N ∉ X ∧ chunkSearch holes fuel (N :: X) Y N = true) ∧
+            chunkSearch holes fuel X (N :: Y) N = true := by
+          simpa only [chunkSearch, if_neg hhole, if_neg hu, if_neg hl, if_neg hw, Bool.and_eq_true,
             decide_eq_true_eq] using h
         by_cases hy : N ∈ P
-        · exact search_sound C fuel (N :: X) Y N hh.1.2 (incl hs hy hh.1.1)
-        · exact search_sound C fuel X (N :: Y) N hh.2 (excl hs hy)
+        · exact chunk_sound C holes hh fuel (N :: X) Y N hstep.1.2 (incl hs hy hstep.1.1)
+        · exact chunk_sound C holes hh fuel X (N :: Y) N hstep.2 (excl hs hy)
 
+private def chunkX0 : List ℕ := [73, 37, 19, 17, 13, 11, 7, 5]
+private def chunkY0 : List ℕ := [67, 43, 3, 31, 61]
 set_option maxHeartbeats 0 in
 set_option maxRecDepth 1000000 in
-private theorem search_checked : search 224 [] [3, 31, 61] 3 = true := by decide +kernel
+private theorem chunkChecked0 : chunkSearch [] 224 chunkX0 chunkY0 103 = true := by
+  decide +kernel
+private theorem chunkKill0 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX0 chunkY0 103 → False := by
+  apply chunk_sound C [] ?_ 224 chunkX0 chunkY0 103 chunkChecked0
+  exact fun _ _ _ h => (List.not_mem_nil h).elim
+
+private def chunkX1 : List ℕ := [3061, 1531, 383, 367, 73, 43, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY1 : List ℕ := [1663, 1117, 733, 311, 257, 191, 137, 127, 103, 47, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked1 : chunkSearch [] 224 chunkX1 chunkY1 5503 = true := by
+  decide +kernel
+private theorem chunkKill1 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX1 chunkY1 5503 → False := by
+  apply chunk_sound C [] ?_ 224 chunkX1 chunkY1 5503 chunkChecked1
+  exact fun _ _ _ h => (List.not_mem_nil h).elim
+
+private def chunkX2 : List ℕ := [383, 367, 73, 43, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY2 : List ℕ := [311, 257, 191, 137, 127, 103, 47, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked2 : chunkSearch [(chunkX1, chunkY1, 5503)] 224 chunkX2 chunkY2 733 = true := by
+  decide +kernel
+private theorem chunkKill2 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX2 chunkY2 733 → False := by
+  apply chunk_sound C [(chunkX1, chunkY1, 5503)] ?_ 224 chunkX2 chunkY2 733 chunkChecked2
+  intro X Y N h
+  simp only [List.mem_cons, List.mem_nil_iff, or_false, Prod.mk.injEq] at h
+  rcases h with ⟨rfl, rfl, rfl⟩
+  exact chunkKill1 C
+
+private def chunkX3 : List ℕ := [210943, 131071, 8191, 5503, 367, 127, 103, 43, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY3 : List ℕ := [196583, 195071, 182927, 162947, 156971, 132071, 121951, 108631, 91463, 79103, 48767, 39551, 37591, 26161, 16381, 14207, 13183, 11743, 9887, 9397, 8807, 7621, 7103, 6143, 4943, 4127, 3181, 2063, 1523, 1031, 887, 823, 761, 733, 617, 443, 383, 257, 191, 137, 73, 47, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked3 : chunkSearch [] 224 chunkX3 chunkY3 262111 = true := by
+  decide +kernel
+private theorem chunkKill3 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX3 chunkY3 262111 → False := by
+  apply chunk_sound C [] ?_ 224 chunkX3 chunkY3 262111 chunkChecked3
+  exact fun _ _ _ h => (List.not_mem_nil h).elim
+
+private def chunkX4 : List ℕ := [262111, 131071, 8191, 5503, 367, 127, 103, 43, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY4 : List ℕ := [210943, 196583, 195071, 182927, 162947, 156971, 132071, 121951, 108631, 91463, 79103, 48767, 39551, 37591, 26161, 16381, 14207, 13183, 11743, 9887, 9397, 8807, 7621, 7103, 6143, 4943, 4127, 3181, 2063, 1523, 1031, 887, 823, 761, 733, 617, 443, 383, 257, 191, 137, 73, 47, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked4 : chunkSearch [] 224 chunkX4 chunkY4 372871 = true := by
+  decide +kernel
+private theorem chunkKill4 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX4 chunkY4 372871 → False := by
+  apply chunk_sound C [] ?_ 224 chunkX4 chunkY4 372871 chunkChecked4
+  exact fun _ _ _ h => (List.not_mem_nil h).elim
+
+private def chunkX5 : List ℕ := [131071, 8191, 5503, 367, 127, 103, 43, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY5 : List ℕ := [156971, 132071, 121951, 108631, 91463, 79103, 48767, 39551, 37591, 26161, 16381, 14207, 13183, 11743, 9887, 9397, 8807, 7621, 7103, 6143, 4943, 4127, 3181, 2063, 1523, 1031, 887, 823, 761, 733, 617, 443, 383, 257, 191, 137, 73, 47, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked5 : chunkSearch [(chunkX3, chunkY3, 262111), (chunkX4, chunkY4, 372871)] 224 chunkX5 chunkY5 162947 = true := by
+  decide +kernel
+private theorem chunkKill5 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX5 chunkY5 162947 → False := by
+  apply chunk_sound C [(chunkX3, chunkY3, 262111), (chunkX4, chunkY4, 372871)] ?_ 224 chunkX5 chunkY5 162947 chunkChecked5
+  intro X Y N h
+  simp only [List.mem_cons, List.mem_nil_iff, or_false, Prod.mk.injEq] at h
+  rcases h with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+  · exact chunkKill3 C
+  · exact chunkKill4 C
+
+private def chunkX6 : List ℕ := [8191, 5503, 367, 127, 103, 43, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY6 : List ℕ := [108631, 91463, 79103, 48767, 39551, 37591, 26161, 16381, 14207, 13183, 11743, 9887, 9397, 8807, 7621, 7103, 6143, 4943, 4127, 3181, 2063, 1523, 1031, 887, 823, 761, 733, 617, 443, 383, 257, 191, 137, 73, 47, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked6 : chunkSearch [(chunkX5, chunkY5, 162947)] 224 chunkX6 chunkY6 121951 = true := by
+  decide +kernel
+private theorem chunkKill6 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX6 chunkY6 121951 → False := by
+  apply chunk_sound C [(chunkX5, chunkY5, 162947)] ?_ 224 chunkX6 chunkY6 121951 chunkChecked6
+  intro X Y N h
+  simp only [List.mem_cons, List.mem_nil_iff, or_false, Prod.mk.injEq] at h
+  rcases h with ⟨rfl, rfl, rfl⟩
+  exact chunkKill5 C
+
+private def chunkX7 : List ℕ := [5503, 367, 127, 103, 43, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY7 : List ℕ := [7103, 6143, 4943, 4127, 3181, 2063, 1523, 1031, 887, 823, 761, 733, 617, 443, 383, 257, 191, 137, 73, 47, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked7 : chunkSearch [(chunkX6, chunkY6, 121951)] 224 chunkX7 chunkY7 7621 = true := by
+  decide +kernel
+private theorem chunkKill7 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX7 chunkY7 7621 → False := by
+  apply chunk_sound C [(chunkX6, chunkY6, 121951)] ?_ 224 chunkX7 chunkY7 7621 chunkChecked7
+  intro X Y N h
+  simp only [List.mem_cons, List.mem_nil_iff, or_false, Prod.mk.injEq] at h
+  rcases h with ⟨rfl, rfl, rfl⟩
+  exact chunkKill6 C
+
+private def chunkX8 : List ℕ := [8191, 6143, 367, 127, 103, 43, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY8 : List ℕ := [26161, 24571, 16381, 13183, 11743, 9397, 7621, 5503, 4943, 4127, 3181, 2063, 1523, 1031, 887, 823, 761, 733, 617, 443, 383, 257, 191, 137, 73, 47, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked8 : chunkSearch [] 224 chunkX8 chunkY8 37591 = true := by
+  decide +kernel
+private theorem chunkKill8 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX8 chunkY8 37591 → False := by
+  apply chunk_sound C [] ?_ 224 chunkX8 chunkY8 37591 chunkChecked8
+  exact fun _ _ _ h => (List.not_mem_nil h).elim
+
+private def chunkX9 : List ℕ := [9397, 8191, 367, 127, 103, 43, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY9 : List ℕ := [11743, 9887, 8807, 7621, 7103, 6143, 5503, 4943, 4127, 3181, 2063, 1523, 1031, 887, 823, 761, 733, 617, 443, 383, 257, 191, 137, 73, 47, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked9 : chunkSearch [] 224 chunkX9 chunkY9 13183 = true := by
+  decide +kernel
+private theorem chunkKill9 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX9 chunkY9 13183 → False := by
+  apply chunk_sound C [] ?_ 224 chunkX9 chunkY9 13183 chunkChecked9
+  exact fun _ _ _ h => (List.not_mem_nil h).elim
+
+private def chunkX10 : List ℕ := [11743, 8191, 367, 127, 103, 43, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY10 : List ℕ := [9887, 9397, 8807, 7621, 7103, 6143, 5503, 4943, 4127, 3181, 2063, 1523, 1031, 887, 823, 761, 733, 617, 443, 383, 257, 191, 137, 73, 47, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked10 : chunkSearch [] 224 chunkX10 chunkY10 13183 = true := by
+  decide +kernel
+private theorem chunkKill10 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX10 chunkY10 13183 → False := by
+  apply chunk_sound C [] ?_ 224 chunkX10 chunkY10 13183 chunkChecked10
+  exact fun _ _ _ h => (List.not_mem_nil h).elim
+
+private def chunkX11 : List ℕ := [8191, 367, 127, 103, 43, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY11 : List ℕ := [8807, 7621, 7103, 6143, 5503, 4943, 4127, 3181, 2063, 1523, 1031, 887, 823, 761, 733, 617, 443, 383, 257, 191, 137, 73, 47, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked11 : chunkSearch [(chunkX9, chunkY9, 13183), (chunkX10, chunkY10, 13183)] 224 chunkX11 chunkY11 9397 = true := by
+  decide +kernel
+private theorem chunkKill11 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX11 chunkY11 9397 → False := by
+  apply chunk_sound C [(chunkX9, chunkY9, 13183), (chunkX10, chunkY10, 13183)] ?_ 224 chunkX11 chunkY11 9397 chunkChecked11
+  intro X Y N h
+  simp only [List.mem_cons, List.mem_nil_iff, or_false, Prod.mk.injEq] at h
+  rcases h with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+  · exact chunkKill9 C
+  · exact chunkKill10 C
+
+private def chunkX12 : List ℕ := [367, 127, 103, 43, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY12 : List ℕ := [7103, 6143, 5503, 4943, 4127, 3181, 2063, 1523, 1031, 887, 823, 761, 733, 617, 443, 383, 257, 191, 137, 73, 47, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked12 : chunkSearch [(chunkX11, chunkY11, 9397)] 224 chunkX12 chunkY12 7621 = true := by
+  decide +kernel
+private theorem chunkKill12 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX12 chunkY12 7621 → False := by
+  apply chunk_sound C [(chunkX11, chunkY11, 9397)] ?_ 224 chunkX12 chunkY12 7621 chunkChecked12
+  intro X Y N h
+  simp only [List.mem_cons, List.mem_nil_iff, or_false, Prod.mk.injEq] at h
+  rcases h with ⟨rfl, rfl, rfl⟩
+  exact chunkKill11 C
+
+private def chunkX13 : List ℕ := [367, 127, 103, 43, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY13 : List ℕ := [4127, 3181, 2063, 1523, 1031, 887, 823, 761, 733, 617, 443, 383, 257, 191, 137, 73, 47, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked13 : chunkSearch [(chunkX7, chunkY7, 7621), (chunkX8, chunkY8, 37591), (chunkX12, chunkY12, 7621)] 224 chunkX13 chunkY13 4943 = true := by
+  decide +kernel
+private theorem chunkKill13 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX13 chunkY13 4943 → False := by
+  apply chunk_sound C [(chunkX7, chunkY7, 7621), (chunkX8, chunkY8, 37591), (chunkX12, chunkY12, 7621)] ?_ 224 chunkX13 chunkY13 4943 chunkChecked13
+  intro X Y N h
+  simp only [List.mem_cons, List.mem_nil_iff, or_false, Prod.mk.injEq] at h
+  rcases h with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+  · exact chunkKill7 C
+  · exact chunkKill8 C
+  · exact chunkKill12 C
+
+private def chunkX14 : List ℕ := [8191, 5503, 383, 127, 103, 43, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY14 : List ℕ := [9397, 7621, 3181, 1531, 1471, 823, 367, 257, 191, 137, 73, 47, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked14 : chunkSearch [] 224 chunkX14 chunkY14 13183 = true := by
+  decide +kernel
+private theorem chunkKill14 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX14 chunkY14 13183 → False := by
+  apply chunk_sound C [] ?_ 224 chunkX14 chunkY14 13183 chunkChecked14
+  exact fun _ _ _ h => (List.not_mem_nil h).elim
+
+private def chunkX15 : List ℕ := [383, 127, 103, 43, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY15 : List ℕ := [3181, 1531, 1471, 823, 367, 257, 191, 137, 73, 47, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked15 : chunkSearch [(chunkX14, chunkY14, 13183)] 224 chunkX15 chunkY15 5503 = true := by
+  decide +kernel
+private theorem chunkKill15 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX15 chunkY15 5503 → False := by
+  apply chunk_sound C [(chunkX14, chunkY14, 13183)] ?_ 224 chunkX15 chunkY15 5503 chunkChecked15
+  intro X Y N h
+  simp only [List.mem_cons, List.mem_nil_iff, or_false, Prod.mk.injEq] at h
+  rcases h with ⟨rfl, rfl, rfl⟩
+  exact chunkKill14 C
+
+private def chunkX16 : List ℕ := [127, 103, 43, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY16 : List ℕ := [443, 383, 367, 257, 191, 137, 73, 47, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked16 : chunkSearch [] 224 chunkX16 chunkY16 617 = true := by
+  decide +kernel
+private theorem chunkKill16 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX16 chunkY16 617 → False := by
+  apply chunk_sound C [] ?_ 224 chunkX16 chunkY16 617 chunkChecked16
+  exact fun _ _ _ h => (List.not_mem_nil h).elim
+
+private def chunkX17 : List ℕ := [127, 73, 47, 37, 23, 19, 13, 11, 7, 5]
+private def chunkY17 : List ℕ := [1033, 751, 571, 367, 103, 43, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked17 : chunkSearch [] 224 chunkX17 chunkY17 1471 = true := by
+  decide +kernel
+private theorem chunkKill17 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX17 chunkY17 1471 → False := by
+  apply chunk_sound C [] ?_ 224 chunkX17 chunkY17 1471 chunkChecked17
+  exact fun _ _ _ h => (List.not_mem_nil h).elim
+
+private def chunkX18 : List ℕ := [37, 23, 19, 13, 11, 7, 5]
+private def chunkY18 : List ℕ := [43, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked18 : chunkSearch [(chunkX17, chunkY17, 1471)] 224 chunkX18 chunkY18 47 = true := by
+  decide +kernel
+private theorem chunkKill18 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX18 chunkY18 47 → False := by
+  apply chunk_sound C [(chunkX17, chunkY17, 1471)] ?_ 224 chunkX18 chunkY18 47 chunkChecked18
+  intro X Y N h
+  simp only [List.mem_cons, List.mem_nil_iff, or_false, Prod.mk.injEq] at h
+  rcases h with ⟨rfl, rfl, rfl⟩
+  exact chunkKill17 C
+
+private def chunkX19 : List ℕ := [151, 127, 103, 47, 43, 23, 19, 13, 11, 7, 5]
+private def chunkY19 : List ℕ := [367, 37, 17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked19 : chunkSearch [] 224 chunkX19 chunkY19 751 = true := by
+  decide +kernel
+private theorem chunkKill19 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX19 chunkY19 751 → False := by
+  apply chunk_sound C [] ?_ 224 chunkX19 chunkY19 751 chunkChecked19
+  exact fun _ _ _ h => (List.not_mem_nil h).elim
+
+private def chunkX20 : List ℕ := [23, 19, 13, 11, 7, 5]
+private def chunkY20 : List ℕ := [17, 3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked20 : chunkSearch [(chunkX2, chunkY2, 733), (chunkX13, chunkY13, 4943), (chunkX15, chunkY15, 5503), (chunkX16, chunkY16, 617), (chunkX18, chunkY18, 47), (chunkX19, chunkY19, 751)] 224 chunkX20 chunkY20 37 = true := by
+  decide +kernel
+private theorem chunkKill20 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX20 chunkY20 37 → False := by
+  apply chunk_sound C [(chunkX2, chunkY2, 733), (chunkX13, chunkY13, 4943), (chunkX15, chunkY15, 5503), (chunkX16, chunkY16, 617), (chunkX18, chunkY18, 47), (chunkX19, chunkY19, 751)] ?_ 224 chunkX20 chunkY20 37 chunkChecked20
+  intro X Y N h
+  simp only [List.mem_cons, List.mem_nil_iff, or_false, Prod.mk.injEq] at h
+  rcases h with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+  · exact chunkKill2 C
+  · exact chunkKill13 C
+  · exact chunkKill15 C
+  · exact chunkKill16 C
+  · exact chunkKill18 C
+  · exact chunkKill19 C
+
+private def chunkX21 : List ℕ := [13, 11, 7, 5]
+private def chunkY21 : List ℕ := [3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked21 : chunkSearch [(chunkX0, chunkY0, 103), (chunkX20, chunkY20, 37)] 224 chunkX21 chunkY21 17 = true := by
+  decide +kernel
+private theorem chunkKill21 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX21 chunkY21 17 → False := by
+  apply chunk_sound C [(chunkX0, chunkY0, 103), (chunkX20, chunkY20, 37)] ?_ 224 chunkX21 chunkY21 17 chunkChecked21
+  intro X Y N h
+  simp only [List.mem_cons, List.mem_nil_iff, or_false, Prod.mk.injEq] at h
+  rcases h with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+  · exact chunkKill0 C
+  · exact chunkKill20 C
+
+private def chunkX22 : List ℕ := []
+private def chunkY22 : List ℕ := [3, 31, 61]
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 1000000 in
+private theorem chunkChecked22 : chunkSearch [(chunkX21, chunkY21, 17)] 224 chunkX22 chunkY22 3 = true := by
+  decide +kernel
+private theorem chunkKill22 {m : ℕ} {P : Finset ℕ} (C : Ctx P m) :
+    St P chunkX22 chunkY22 3 → False := by
+  apply chunk_sound C [(chunkX21, chunkY21, 17)] ?_ 224 chunkX22 chunkY22 3 chunkChecked22
+  intro X Y N h
+  simp only [List.mem_cons, List.mem_nil_iff, or_false, Prod.mk.injEq] at h
+  rcases h with ⟨rfl, rfl, rfl⟩
+  exact chunkKill21 C
 
 theorem forest_contradiction {m : ℕ} {P : Finset ℕ} (C : Ctx P m)
     (hExcluded : ∀ y ∈ ([3, 31, 61] : List ℕ), y ∉ P) : False := by
-  apply search_sound C 224 [] [3, 31, 61] 3 search_checked
+  apply chunkKill22 C
   refine ⟨by simp, by simp, hExcluded, ?_⟩
   intro p hp hp3
   have hpp := (C.hP p hp).1
@@ -3281,512 +3610,512 @@ theorem ofCertificate {m N : ℕ} {P : Finset ℕ} {X Y : List ℕ}
     (hh : ∀ A B k, (A,B,k) ∈ holes → St P A B k → False) : St P X Y N → False :=
   chunk_sound C holes hh 100000 X Y N hN hc
 
-def hL0 : List ℕ := [13,11,7,5,61,31]
-def hL1 : List ℕ := [101,67,47,43,23,3]
-def hL2 : List ℕ := [127,103,71,47,17,3]
-def hL3 : List ℕ := [137,71,47,43,17,3]
-def hL4 : List ℕ := [137,73,71,47,17,3]
-def hL5 : List ℕ := [137,131,73,43,17,3]
-def hL6 : List ℕ := [137,131,103,43,17,3]
-def hL7 : List ℕ := [191,137,113,37,17,3]
-def hL8 : List ℕ := [17] ++ hL0
-def hL9 : List ℕ := [19] ++ hL0
-def hL10 : List ℕ := [127] ++ hL1
-def hL11 : List ℕ := [137] ++ hL2
-def hL12 : List ℕ := [191] ++ hL3
-def hL13 : List ℕ := [191] ++ hL4
-def hL14 : List ℕ := [191] ++ hL5
-def hL15 : List ℕ := [191] ++ hL6
-def hL16 : List ℕ := [257] ++ hL7
-def hL17 : List ℕ := [19] ++ hL8
-def hL18 : List ℕ := [23] ++ hL9
-def hL19 : List ℕ := [131] ++ hL10
-def hL20 : List ℕ := [191] ++ hL11
-def hL21 : List ℕ := [257] ++ hL13
-def hL22 : List ℕ := [263] ++ hL14
-def hL23 : List ℕ := [263] ++ hL15
-def hL24 : List ℕ := [281] ++ hL16
-def hL25 : List ℕ := [383] ++ hL12
-def hL26 : List ℕ := [37] ++ hL17
-def hL27 : List ℕ := [37] ++ hL18
-def hL28 : List ℕ := [43] ++ hL17
-def hL29 : List ℕ := [43] ++ hL18
-def hL30 : List ℕ := [191] ++ hL19
-def hL31 : List ℕ := [233] ++ hL20
-def hL32 : List ℕ := [281] ++ hL22
-def hL33 : List ℕ := [281] ++ hL23
-def hL34 : List ℕ := [367] ++ hL21
-def hL35 : List ℕ := [367] ++ hL24
-def hL36 : List ℕ := [383] ++ hL21
-def hL37 : List ℕ := [617] ++ hL25
-def hL38 : List ℕ := [43] ++ hL27
-def hL39 : List ℕ := [47] ++ hL27
-def hL40 : List ℕ := [47] ++ hL29
-def hL41 : List ℕ := [67] ++ hL28
-def hL42 : List ℕ := [73] ++ hL26
-def hL43 : List ℕ := [73] ++ hL27
-def hL44 : List ℕ := [257] ++ hL31
-def hL45 : List ℕ := [263] ++ hL30
-def hL46 : List ℕ := [311] ++ hL33
-def hL47 : List ℕ := [383] ++ hL32
-def hL48 : List ℕ := [383] ++ hL34
-def hL49 : List ℕ := [383] ++ hL35
-def hL50 : List ℕ := [443] ++ hL34
-def hL51 : List ℕ := [443] ++ hL36
-def hL52 : List ℕ := [733] ++ hL37
-def hL53 : List ℕ := [73] ++ hL38
-def hL54 : List ℕ := [73] ++ hL39
-def hL55 : List ℕ := [103] ++ hL38
-def hL56 : List ℕ := [103] ++ hL39
-def hL57 : List ℕ := [103] ++ hL40
-def hL58 : List ℕ := [103] ++ hL41
-def hL59 : List ℕ := [103] ++ hL42
-def hL60 : List ℕ := [103] ++ hL43
-def hL61 : List ℕ := [311] ++ hL44
-def hL62 : List ℕ := [367] ++ hL46
-def hL63 : List ℕ := [383] ++ hL45
-def hL64 : List ℕ := [443] ++ hL47
-def hL65 : List ℕ := [443] ++ hL48
-def hL66 : List ℕ := [563] ++ hL49
-def hL67 : List ℕ := [617] ++ hL50
-def hL68 : List ℕ := [617] ++ hL51
-def hL69 : List ℕ := [761] ++ hL52
-def hL70 : List ℕ := [127] ++ hL54
-def hL71 : List ℕ := [127] ++ hL55
-def hL72 : List ℕ := [127] ++ hL56
-def hL73 : List ℕ := [127] ++ hL57
-def hL74 : List ℕ := [127] ++ hL60
-def hL75 : List ℕ := [271] ++ hL59
-def hL76 : List ℕ := [367] ++ hL53
-def hL77 : List ℕ := [383] ++ hL62
-def hL78 : List ℕ := [563] ++ hL64
-def hL79 : List ℕ := [617] ++ hL63
-def hL80 : List ℕ := [617] ++ hL65
-def hL81 : List ℕ := [617] ++ hL66
-def hL82 : List ℕ := [733] ++ hL61
-def hL83 : List ℕ := [733] ++ hL68
-def hL84 : List ℕ := [761] ++ hL65
-def hL85 : List ℕ := [761] ++ hL67
-def hL86 : List ℕ := [823] ++ hL69
-def hL87 : List ℕ := [1031] ++ hL61
-def hL88 : List ℕ := [131] ++ hL74
-def hL89 : List ℕ := [151] ++ hL73
-def hL90 : List ℕ := [367] ++ hL71
-def hL91 : List ℕ := [367] ++ hL72
-def hL92 : List ℕ := [383] ++ hL71
-def hL93 : List ℕ := [383] ++ hL76
-def hL94 : List ℕ := [541] ++ hL75
-def hL95 : List ℕ := [563] ++ hL77
-def hL96 : List ℕ := [617] ++ hL71
-def hL97 : List ℕ := [617] ++ hL78
-def hL98 : List ℕ := [751] ++ hL81
-def hL99 : List ℕ := [761] ++ hL80
-def hL100 : List ℕ := [761] ++ hL81
-def hL101 : List ℕ := [761] ++ hL83
-def hL102 : List ℕ := [823] ++ hL71
-def hL103 : List ℕ := [823] ++ hL79
-def hL104 : List ℕ := [823] ++ hL85
-def hL105 : List ℕ := [887] ++ hL84
-def hL106 : List ℕ := [1031] ++ hL82
-def hL107 : List ℕ := [1117] ++ hL87
-def hL108 : List ℕ := [1471] ++ hL70
-def hL109 : List ℕ := [1523] ++ hL86
-def hL110 : List ℕ := [367] ++ hL88
-def hL111 : List ℕ := [571] ++ hL95
-def hL112 : List ℕ := [733] ++ hL93
-def hL113 : List ℕ := [733] ++ hL97
-def hL114 : List ℕ := [751] ++ hL89
-def hL115 : List ℕ := [751] ++ hL91
-def hL116 : List ℕ := [761] ++ hL98
-def hL117 : List ℕ := [773] ++ hL99
-def hL118 : List ℕ := [773] ++ hL101
-def hL119 : List ℕ := [823] ++ hL89
-def hL120 : List ℕ := [823] ++ hL100
-def hL121 : List ℕ := [887] ++ hL104
-def hL122 : List ℕ := [1031] ++ hL105
-def hL123 : List ℕ := [1117] ++ hL106
-def hL124 : List ℕ := [1471] ++ hL96
-def hL125 : List ℕ := [1531] ++ hL93
-def hL126 : List ℕ := [1531] ++ hL107
-def hL127 : List ℕ := [2111] ++ hL103
-def hL128 : List ℕ := [3137] ++ hL109
-def hL129 : List ℕ := [5503] ++ hL90
-def hL130 : List ℕ := [5503] ++ hL92
-def hL131 : List ℕ := [6143] ++ hL90
-def hL132 : List ℕ := [7103] ++ hL90
-def hL133 : List ℕ := [7621] ++ hL90
-def hL134 : List ℕ := [8191] ++ hL90
-def hL135 : List ℕ := [8191] ++ hL92
-def hL136 : List ℕ := [8191] ++ hL94
-def hL137 : List ℕ := [8191] ++ hL108
-def hL138 : List ℕ := [523] ++ hL110
-def hL139 : List ℕ := [751] ++ hL111
-def hL140 : List ℕ := [761] ++ hL113
-def hL141 : List ℕ := [823] ++ hL118
-def hL142 : List ℕ := [827] ++ hL117
-def hL143 : List ℕ := [1031] ++ hL116
-def hL144 : List ℕ := [1031] ++ hL120
-def hL145 : List ℕ := [1031] ++ hL121
-def hL146 : List ℕ := [1103] ++ hL122
-def hL147 : List ℕ := [1663] ++ hL123
-def hL148 : List ℕ := [1663] ++ hL126
-def hL149 : List ℕ := [2467] ++ hL124
-def hL150 : List ℕ := [3061] ++ hL125
-def hL151 : List ℕ := [4327] ++ hL127
-def hL152 : List ℕ := [4831] ++ hL114
-def hL153 : List ℕ := [4943] ++ hL128
-def hL154 : List ℕ := [8191] ++ hL112
-def hL155 : List ℕ := [8191] ++ hL129
-def hL156 : List ℕ := [8191] ++ hL130
-def hL157 : List ℕ := [8191] ++ hL131
-def hL158 : List ℕ := [8191] ++ hL132
-def hL159 : List ℕ := [8191] ++ hL133
-def hL160 : List ℕ := [8807] ++ hL134
-def hL161 : List ℕ := [9151] ++ hL137
-def hL162 : List ℕ := [9397] ++ hL134
-def hL163 : List ℕ := [9397] ++ hL135
-def hL164 : List ℕ := [11743] ++ hL134
-def hL165 : List ℕ := [131071] ++ hL136
-def hL166 : List ℕ := [761] ++ hL139
-def hL167 : List ℕ := [823] ++ hL140
-def hL168 : List ℕ := [887] ++ hL141
-def hL169 : List ℕ := [887] ++ hL142
-def hL170 : List ℕ := [1103] ++ hL143
-def hL171 : List ℕ := [1103] ++ hL144
-def hL172 : List ℕ := [1103] ++ hL145
-def hL173 : List ℕ := [1523] ++ hL146
-def hL174 : List ℕ := [2063] ++ hL147
-def hL175 : List ℕ := [2063] ++ hL148
-def hL176 : List ℕ := [4817] ++ hL151
-def hL177 : List ℕ := [4933] ++ hL149
-def hL178 : List ℕ := [5503] ++ hL150
-def hL179 : List ℕ := [5503] ++ hL152
-def hL180 : List ℕ := [6121] ++ hL150
-def hL181 : List ℕ := [6143] ++ hL153
-def hL182 : List ℕ := [8191] ++ hL138
-def hL183 : List ℕ := [9343] ++ hL154
-def hL184 : List ℕ := [9397] ++ hL156
-def hL185 : List ℕ := [13183] ++ hL156
-def hL186 : List ℕ := [13183] ++ hL164
-def hL187 : List ℕ := [16381] ++ hL156
-def hL188 : List ℕ := [16381] ++ hL159
-def hL189 : List ℕ := [16381] ++ hL164
-def hL190 : List ℕ := [18793] ++ hL162
-def hL191 : List ℕ := [28411] ++ hL158
-def hL192 : List ℕ := [37591] ++ hL157
-def hL193 : List ℕ := [131071] ++ hL155
-def hL194 : List ℕ := [857] ++ hL166
-def hL195 : List ℕ := [887] ++ hL167
-def hL196 : List ℕ := [1031] ++ hL168
-def hL197 : List ℕ := [1471] ++ hL171
-def hL198 : List ℕ := [1471] ++ hL172
-def hL199 : List ℕ := [2063] ++ hL173
-def hL200 : List ℕ := [2297] ++ hL175
-def hL201 : List ℕ := [4127] ++ hL174
-def hL202 : List ℕ := [4943] ++ hL176
-def hL203 : List ℕ := [6121] ++ hL178
-def hL204 : List ℕ := [8191] ++ hL177
-def hL205 : List ℕ := [8807] ++ hL181
-def hL206 : List ℕ := [26161] ++ hL187
-def hL207 : List ℕ := [37591] ++ hL185
-def hL208 : List ℕ := [37591] ++ hL189
-def hL209 : List ℕ := [131071] ++ hL192
-def hL210 : List ℕ := [210943] ++ hL193
-def hL211 : List ℕ := [262111] ++ hL193
-def hL212 : List ℕ := [1033] ++ hL194
-def hL213 : List ℕ := [1151] ++ hL196
-def hL214 : List ℕ := [1523] ++ hL195
-def hL215 : List ℕ := [1523] ++ hL197
-def hL216 : List ℕ := [1523] ++ hL198
-def hL217 : List ℕ := [3181] ++ hL199
-def hL218 : List ℕ := [4127] ++ hL200
-def hL219 : List ℕ := [5503] ++ hL201
-def hL220 : List ℕ := [5693] ++ hL201
-def hL221 : List ℕ := [6143] ++ hL202
-def hL222 : List ℕ := [8191] ++ hL203
-def hL223 : List ℕ := [9343] ++ hL205
-def hL224 : List ℕ := [52321] ++ hL206
-def hL225 : List ℕ := [75181] ++ hL207
-def hL226 : List ℕ := [131071] ++ hL204
-def hL227 : List ℕ := [524287] ++ hL209
-def hL228 : List ℕ := [1103] ++ hL212
-def hL229 : List ℕ := [1523] ++ hL213
-def hL230 : List ℕ := [1531] ++ hL216
-def hL231 : List ℕ := [1811] ++ hL215
-def hL232 : List ℕ := [4127] ++ hL217
-def hL233 : List ℕ := [4397] ++ hL218
-def hL234 : List ℕ := [5693] ++ hL219
-def hL235 : List ℕ := [6143] ++ hL220
-def hL236 : List ℕ := [6491] ++ hL221
-def hL237 : List ℕ := [9887] ++ hL223
-def hL238 : List ℕ := [131071] ++ hL224
-def hL239 : List ℕ := [262111] ++ hL226
-def hL240 : List ℕ := [1471] ++ hL228
-def hL241 : List ℕ := [1523] ++ hL228
-def hL242 : List ℕ := [2063] ++ hL229
-def hL243 : List ℕ := [2063] ++ hL230
-def hL244 : List ℕ := [2063] ++ hL231
-def hL245 : List ℕ := [5503] ++ hL232
-def hL246 : List ℕ := [5503] ++ hL233
-def hL247 : List ℕ := [6143] ++ hL234
-def hL248 : List ℕ := [7591] ++ hL235
-def hL249 : List ℕ := [8447] ++ hL236
-def hL250 : List ℕ := [11743] ++ hL237
-def hL251 : List ℕ := [1523] ++ hL240
-def hL252 : List ℕ := [1663] ++ hL241
-def hL253 : List ℕ := [2207] ++ hL243
-def hL254 : List ℕ := [2207] ++ hL244
-def hL255 : List ℕ := [2663] ++ hL242
-def hL256 : List ℕ := [5693] ++ hL246
-def hL257 : List ℕ := [6143] ++ hL245
-def hL258 : List ℕ := [6277] ++ hL247
-def hL259 : List ℕ := [8807] ++ hL248
-def hL260 : List ℕ := [9343] ++ hL249
-def hL261 : List ℕ := [13183] ++ hL250
-def hL262 : List ℕ := [2111] ++ hL252
-def hL263 : List ℕ := [2297] ++ hL253
-def hL264 : List ℕ := [3181] ++ hL255
-def hL265 : List ℕ := [3623] ++ hL254
-def hL266 : List ℕ := [6143] ++ hL256
-def hL267 : List ℕ := [7103] ++ hL257
-def hL268 : List ℕ := [9343] ++ hL259
-def hL269 : List ℕ := [9887] ++ hL260
-def hL270 : List ℕ := [16381] ++ hL261
-def hL271 : List ℕ := [2287] ++ hL262
-def hL272 : List ℕ := [3181] ++ hL263
-def hL273 : List ℕ := [4127] ++ hL264
-def hL274 : List ℕ := [4127] ++ hL265
-def hL275 : List ℕ := [6277] ++ hL266
-def hL276 : List ℕ := [9397] ++ hL267
-def hL277 : List ℕ := [12983] ++ hL269
-def hL278 : List ℕ := [3301] ++ hL271
-def hL279 : List ℕ := [4127] ++ hL272
-def hL280 : List ℕ := [4943] ++ hL273
-def hL281 : List ℕ := [4943] ++ hL274
-def hL282 : List ℕ := [7591] ++ hL275
-def hL283 : List ℕ := [13183] ++ hL277
-def hL284 : List ℕ := [14207] ++ hL276
-def hL285 : List ℕ := [4817] ++ hL278
-def hL286 : List ℕ := [4943] ++ hL279
-def hL287 : List ℕ := [5503] ++ hL280
-def hL288 : List ℕ := [6143] ++ hL280
-def hL289 : List ℕ := [16381] ++ hL282
-def hL290 : List ℕ := [16381] ++ hL283
-def hL291 : List ℕ := [16381] ++ hL284
-def hL292 : List ℕ := [5503] ++ hL286
-def hL293 : List ℕ := [5693] ++ hL285
-def hL294 : List ℕ := [6143] ++ hL286
-def hL295 : List ℕ := [6143] ++ hL287
-def hL296 : List ℕ := [7103] ++ hL287
-def hL297 : List ℕ := [7103] ++ hL288
-def hL298 : List ℕ := [18127] ++ hL290
-def hL299 : List ℕ := [29873] ++ hL289
-def hL300 : List ℕ := [33023] ++ hL291
-def hL301 : List ℕ := [6143] ++ hL292
-def hL302 : List ℕ := [6143] ++ hL293
-def hL303 : List ℕ := [7103] ++ hL294
-def hL304 : List ℕ := [7103] ++ hL295
-def hL305 : List ℕ := [7621] ++ hL296
-def hL306 : List ℕ := [7621] ++ hL297
-def hL307 : List ℕ := [8807] ++ hL295
-def hL308 : List ℕ := [27191] ++ hL298
-def hL309 : List ℕ := [33023] ++ hL299
-def hL310 : List ℕ := [37591] ++ hL300
-def hL311 : List ℕ := [6203] ++ hL302
-def hL312 : List ℕ := [7103] ++ hL301
-def hL313 : List ℕ := [7621] ++ hL303
-def hL314 : List ℕ := [7621] ++ hL304
-def hL315 : List ℕ := [8191] ++ hL305
-def hL316 : List ℕ := [8807] ++ hL304
-def hL317 : List ℕ := [8807] ++ hL305
-def hL318 : List ℕ := [8807] ++ hL306
-def hL319 : List ℕ := [9887] ++ hL307
-def hL320 : List ℕ := [28031] ++ hL308
-def hL321 : List ℕ := [36767] ++ hL309
-def hL322 : List ℕ := [38183] ++ hL310
-def hL323 : List ℕ := [6863] ++ hL311
-def hL324 : List ℕ := [7621] ++ hL312
-def hL325 : List ℕ := [8807] ++ hL314
-def hL326 : List ℕ := [8807] ++ hL315
-def hL327 : List ℕ := [8831] ++ hL313
-def hL328 : List ℕ := [9397] ++ hL314
-def hL329 : List ℕ := [9397] ++ hL317
-def hL330 : List ℕ := [9397] ++ hL318
-def hL331 : List ℕ := [11743] ++ hL316
-def hL332 : List ℕ := [11743] ++ hL319
-def hL333 : List ℕ := [33791] ++ hL320
-def hL334 : List ℕ := [48767] ++ hL322
-def hL335 : List ℕ := [57173] ++ hL321
-def hL336 : List ℕ := [7331] ++ hL323
-def hL337 : List ℕ := [8831] ++ hL324
-def hL338 : List ℕ := [9397] ++ hL325
-def hL339 : List ℕ := [9397] ++ hL326
-def hL340 : List ℕ := [9397] ++ hL327
-def hL341 : List ℕ := [9887] ++ hL325
-def hL342 : List ℕ := [9887] ++ hL327
-def hL343 : List ℕ := [9887] ++ hL328
-def hL344 : List ℕ := [9887] ++ hL329
-def hL345 : List ℕ := [9887] ++ hL330
-def hL346 : List ℕ := [13183] ++ hL332
-def hL347 : List ℕ := [15241] ++ hL331
-def hL348 : List ℕ := [38543] ++ hL333
-def hL349 : List ℕ := [59747] ++ hL335
-def hL350 : List ℕ := [66047] ++ hL334
-def hL351 : List ℕ := [7591] ++ hL336
-def hL352 : List ℕ := [9887] ++ hL337
-def hL353 : List ℕ := [9887] ++ hL338
-def hL354 : List ℕ := [9887] ++ hL339
-def hL355 : List ℕ := [9887] ++ hL340
-def hL356 : List ℕ := [11743] ++ hL341
-def hL357 : List ℕ := [11743] ++ hL344
-def hL358 : List ℕ := [11743] ++ hL345
-def hL359 : List ℕ := [13183] ++ hL342
-def hL360 : List ℕ := [16381] ++ hL346
-def hL361 : List ℕ := [18287] ++ hL347
-def hL362 : List ℕ := [39551] ++ hL348
-def hL363 : List ℕ := [66047] ++ hL349
-def hL364 : List ℕ := [70607] ++ hL350
-def hL365 : List ℕ := [8447] ++ hL351
-def hL366 : List ℕ := [10211] ++ hL355
-def hL367 : List ℕ := [11743] ++ hL353
-def hL368 : List ℕ := [11867] ++ hL352
-def hL369 : List ℕ := [13183] ++ hL353
-def hL370 : List ℕ := [13183] ++ hL356
-def hL371 : List ℕ := [13183] ++ hL357
-def hL372 : List ℕ := [13183] ++ hL358
-def hL373 : List ℕ := [14207] ++ hL353
-def hL374 : List ℕ := [16381] ++ hL359
-def hL375 : List ℕ := [24767] ++ hL361
-def hL376 : List ℕ := [26161] ++ hL360
-def hL377 : List ℕ := [69247] ++ hL362
-def hL378 : List ℕ := [71551] ++ hL363
-def hL379 : List ℕ := [76367] ++ hL364
-def hL380 : List ℕ := [9343] ++ hL365
-def hL381 : List ℕ := [13183] ++ hL366
-def hL382 : List ℕ := [14207] ++ hL366
-def hL383 : List ℕ := [14207] ++ hL369
-def hL384 : List ℕ := [14207] ++ hL371
-def hL385 : List ℕ := [14207] ++ hL372
-def hL386 : List ℕ := [14831] ++ hL370
-def hL387 : List ℕ := [16381] ++ hL373
-def hL388 : List ℕ := [18793] ++ hL374
-def hL389 : List ℕ := [26423] ++ hL375
-def hL390 : List ℕ := [26573] ++ hL376
-def hL391 : List ℕ := [71411] ++ hL377
-def hL392 : List ℕ := [131063] ++ hL379
-def hL393 : List ℕ := [13723] ++ hL380
-def hL394 : List ℕ := [14207] ++ hL381
-def hL395 : List ℕ := [14831] ++ hL383
-def hL396 : List ℕ := [14831] ++ hL385
-def hL397 : List ℕ := [16381] ++ hL382
-def hL398 : List ℕ := [16381] ++ hL384
-def hL399 : List ℕ := [16381] ++ hL386
-def hL400 : List ℕ := [18287] ++ hL387
-def hL401 : List ℕ := [33023] ++ hL389
-def hL402 : List ℕ := [33023] ++ hL390
-def hL403 : List ℕ := [35327] ++ hL388
-def hL404 : List ℕ := [79103] ++ hL391
-def hL405 : List ℕ := [195071] ++ hL392
-def hL406 : List ℕ := [16381] ++ hL396
-def hL407 : List ℕ := [18287] ++ hL395
-def hL408 : List ℕ := [24571] ++ hL398
-def hL409 : List ℕ := [24767] ++ hL399
-def hL410 : List ℕ := [24767] ++ hL400
-def hL411 : List ℕ := [35051] ++ hL397
-def hL412 : List ℕ := [35327] ++ hL394
-def hL413 : List ℕ := [36767] ++ hL403
-def hL414 : List ℕ := [39551] ++ hL402
-def hL415 : List ℕ := [48767] ++ hL401
-def hL416 : List ℕ := [90227] ++ hL404
-def hL417 : List ℕ := [196583] ++ hL405
-def hL418 : List ℕ := [18287] ++ hL406
-def hL419 : List ℕ := [24767] ++ hL407
-def hL420 : List ℕ := [26161] ++ hL408
-def hL421 : List ℕ := [26423] ++ hL409
-def hL422 : List ℕ := [33023] ++ hL410
-def hL423 : List ℕ := [35327] ++ hL411
-def hL424 : List ℕ := [36767] ++ hL412
-def hL425 : List ℕ := [39551] ++ hL413
-def hL426 : List ℕ := [48767] ++ hL414
-def hL427 : List ℕ := [66047] ++ hL415
-def hL428 : List ℕ := [236783] ++ hL417
-def hL429 : List ℕ := [26161] ++ hL418
-def hL430 : List ℕ := [26161] ++ hL419
-def hL431 : List ℕ := [26573] ++ hL420
-def hL432 : List ℕ := [26573] ++ hL421
-def hL433 : List ℕ := [36767] ++ hL423
-def hL434 : List ℕ := [40847] ++ hL424
-def hL435 : List ℕ := [53147] ++ hL426
-def hL436 : List ℕ := [73727] ++ hL427
-def hL437 : List ℕ := [79103] ++ hL425
-def hL438 : List ℕ := [262127] ++ hL428
-def hL439 : List ℕ := [26423] ++ hL429
-def hL440 : List ℕ := [26573] ++ hL430
-def hL441 : List ℕ := [29663] ++ hL432
-def hL442 : List ℕ := [33023] ++ hL431
-def hL443 : List ℕ := [94207] ++ hL433
-def hL444 : List ℕ := [94207] ++ hL434
-def hL445 : List ℕ := [98297] ++ hL436
-def hL446 : List ℕ := [305471] ++ hL438
-def hL447 : List ℕ := [29663] ++ hL439
-def hL448 : List ℕ := [29663] ++ hL440
-def hL449 : List ℕ := [33023] ++ hL441
-def hL450 : List ℕ := [36857] ++ hL442
-def hL451 : List ℕ := [98047] ++ hL444
-def hL452 : List ℕ := [131063] ++ hL445
-def hL453 : List ℕ := [326561] ++ hL446
-def hL454 : List ℕ := [33023] ++ hL448
-def hL455 : List ℕ := [37591] ++ hL447
-def hL456 : List ℕ := [39551] ++ hL450
-def hL457 : List ℕ := [132071] ++ hL451
-def hL458 : List ℕ := [404113] ++ hL453
-def hL459 : List ℕ := [39551] ++ hL454
-def hL460 : List ℕ := [39551] ++ hL455
-def hL461 : List ℕ := [53147] ++ hL456
-def hL462 : List ℕ := [141311] ++ hL457
-def hL463 : List ℕ := [451103] ++ hL458
-def hL464 : List ℕ := [48767] ++ hL460
-def hL465 : List ℕ := [53147] ++ hL459
-def hL466 : List ℕ := [66047] ++ hL461
-def hL467 : List ℕ := [66047] ++ hL465
-def hL468 : List ℕ := [68597] ++ hL464
-def hL469 : List ℕ := [75181] ++ hL466
-def hL470 : List ℕ := [73727] ++ hL468
-def hL471 : List ℕ := [79103] ++ hL469
-def hL472 : List ℕ := [79103] ++ hL470
-def hL473 : List ℕ := [196583] ++ hL471
-def hL474 : List ℕ := [85247] ++ hL472
-def hL475 : List ℕ := [210943] ++ hL473
-def hL476 : List ℕ := [91463] ++ hL474
-def hL477 : List ℕ := [262111] ++ hL475
-def hL478 : List ℕ := [99053] ++ hL476
-def hL479 : List ℕ := [504991] ++ hL477
-def hL480 : List ℕ := [108631] ++ hL478
-def hL481 : List ℕ := [528383] ++ hL479
-def hL482 : List ℕ := [121951] ++ hL480
-def hL483 : List ℕ := [566911] ++ hL481
-def hL484 : List ℕ := [132071] ++ hL482
-def hL485 : List ℕ := [757487] ++ hL483
-def hL486 : List ℕ := [156971] ++ hL484
-def hL487 : List ℕ := [786431] ++ hL485
-def hL488 : List ℕ := [162947] ++ hL486
-def hL489 : List ℕ := [907223] ++ hL487
-def hL490 : List ℕ := [182927] ++ hL488
-def hL491 : List ℕ := [195071] ++ hL490
-def hL492 : List ℕ := [196583] ++ hL491
-def hL493 : List ℕ := [210943] ++ hL492
-def hL494 : List ℕ := [262111] ++ hL492
-def hL495 : List ℕ := [294911] ++ hL493
-def hL496 : List ℕ := [294911] ++ hL494
-def hL497 : List ℕ := [372871] ++ hL495
-def hL498 : List ℕ := [372871] ++ hL496
-def hL499 : List ℕ := [407221] ++ hL497
-def hL500 : List ℕ := [451103] ++ hL499
+def hL0 := [13,11,7,5,61,31]
+def hL1 := [101,67,47,43,23,3]
+def hL2 := [127,103,71,47,17,3]
+def hL3 := [137,71,47,43,17,3]
+def hL4 := [137,73,71,47,17,3]
+def hL5 := [137,131,73,43,17,3]
+def hL6 := [137,131,103,43,17,3]
+def hL7 := [191,137,113,37,17,3]
+def hL8 := [17] ++ hL0
+def hL9 := [19] ++ hL0
+def hL10 := [127] ++ hL1
+def hL11 := [137] ++ hL2
+def hL12 := [191] ++ hL3
+def hL13 := [191] ++ hL4
+def hL14 := [191] ++ hL5
+def hL15 := [191] ++ hL6
+def hL16 := [257] ++ hL7
+def hL17 := [19] ++ hL8
+def hL18 := [23] ++ hL9
+def hL19 := [131] ++ hL10
+def hL20 := [191] ++ hL11
+def hL21 := [257] ++ hL13
+def hL22 := [263] ++ hL14
+def hL23 := [263] ++ hL15
+def hL24 := [281] ++ hL16
+def hL25 := [383] ++ hL12
+def hL26 := [37] ++ hL17
+def hL27 := [37] ++ hL18
+def hL28 := [43] ++ hL17
+def hL29 := [43] ++ hL18
+def hL30 := [191] ++ hL19
+def hL31 := [233] ++ hL20
+def hL32 := [281] ++ hL22
+def hL33 := [281] ++ hL23
+def hL34 := [367] ++ hL21
+def hL35 := [367] ++ hL24
+def hL36 := [383] ++ hL21
+def hL37 := [617] ++ hL25
+def hL38 := [43] ++ hL27
+def hL39 := [47] ++ hL27
+def hL40 := [47] ++ hL29
+def hL41 := [67] ++ hL28
+def hL42 := [73] ++ hL26
+def hL43 := [73] ++ hL27
+def hL44 := [257] ++ hL31
+def hL45 := [263] ++ hL30
+def hL46 := [311] ++ hL33
+def hL47 := [383] ++ hL32
+def hL48 := [383] ++ hL34
+def hL49 := [383] ++ hL35
+def hL50 := [443] ++ hL34
+def hL51 := [443] ++ hL36
+def hL52 := [733] ++ hL37
+def hL53 := [73] ++ hL38
+def hL54 := [73] ++ hL39
+def hL55 := [103] ++ hL38
+def hL56 := [103] ++ hL39
+def hL57 := [103] ++ hL40
+def hL58 := [103] ++ hL41
+def hL59 := [103] ++ hL42
+def hL60 := [103] ++ hL43
+def hL61 := [311] ++ hL44
+def hL62 := [367] ++ hL46
+def hL63 := [383] ++ hL45
+def hL64 := [443] ++ hL47
+def hL65 := [443] ++ hL48
+def hL66 := [563] ++ hL49
+def hL67 := [617] ++ hL50
+def hL68 := [617] ++ hL51
+def hL69 := [761] ++ hL52
+def hL70 := [127] ++ hL54
+def hL71 := [127] ++ hL55
+def hL72 := [127] ++ hL56
+def hL73 := [127] ++ hL57
+def hL74 := [127] ++ hL60
+def hL75 := [271] ++ hL59
+def hL76 := [367] ++ hL53
+def hL77 := [383] ++ hL62
+def hL78 := [563] ++ hL64
+def hL79 := [617] ++ hL63
+def hL80 := [617] ++ hL65
+def hL81 := [617] ++ hL66
+def hL82 := [733] ++ hL61
+def hL83 := [733] ++ hL68
+def hL84 := [761] ++ hL65
+def hL85 := [761] ++ hL67
+def hL86 := [823] ++ hL69
+def hL87 := [1031] ++ hL61
+def hL88 := [131] ++ hL74
+def hL89 := [151] ++ hL73
+def hL90 := [367] ++ hL71
+def hL91 := [367] ++ hL72
+def hL92 := [383] ++ hL71
+def hL93 := [383] ++ hL76
+def hL94 := [541] ++ hL75
+def hL95 := [563] ++ hL77
+def hL96 := [617] ++ hL71
+def hL97 := [617] ++ hL78
+def hL98 := [751] ++ hL81
+def hL99 := [761] ++ hL80
+def hL100 := [761] ++ hL81
+def hL101 := [761] ++ hL83
+def hL102 := [823] ++ hL71
+def hL103 := [823] ++ hL79
+def hL104 := [823] ++ hL85
+def hL105 := [887] ++ hL84
+def hL106 := [1031] ++ hL82
+def hL107 := [1117] ++ hL87
+def hL108 := [1471] ++ hL70
+def hL109 := [1523] ++ hL86
+def hL110 := [367] ++ hL88
+def hL111 := [571] ++ hL95
+def hL112 := [733] ++ hL93
+def hL113 := [733] ++ hL97
+def hL114 := [751] ++ hL89
+def hL115 := [751] ++ hL91
+def hL116 := [761] ++ hL98
+def hL117 := [773] ++ hL99
+def hL118 := [773] ++ hL101
+def hL119 := [823] ++ hL89
+def hL120 := [823] ++ hL100
+def hL121 := [887] ++ hL104
+def hL122 := [1031] ++ hL105
+def hL123 := [1117] ++ hL106
+def hL124 := [1471] ++ hL96
+def hL125 := [1531] ++ hL93
+def hL126 := [1531] ++ hL107
+def hL127 := [2111] ++ hL103
+def hL128 := [3137] ++ hL109
+def hL129 := [5503] ++ hL90
+def hL130 := [5503] ++ hL92
+def hL131 := [6143] ++ hL90
+def hL132 := [7103] ++ hL90
+def hL133 := [7621] ++ hL90
+def hL134 := [8191] ++ hL90
+def hL135 := [8191] ++ hL92
+def hL136 := [8191] ++ hL94
+def hL137 := [8191] ++ hL108
+def hL138 := [523] ++ hL110
+def hL139 := [751] ++ hL111
+def hL140 := [761] ++ hL113
+def hL141 := [823] ++ hL118
+def hL142 := [827] ++ hL117
+def hL143 := [1031] ++ hL116
+def hL144 := [1031] ++ hL120
+def hL145 := [1031] ++ hL121
+def hL146 := [1103] ++ hL122
+def hL147 := [1663] ++ hL123
+def hL148 := [1663] ++ hL126
+def hL149 := [2467] ++ hL124
+def hL150 := [3061] ++ hL125
+def hL151 := [4327] ++ hL127
+def hL152 := [4831] ++ hL114
+def hL153 := [4943] ++ hL128
+def hL154 := [8191] ++ hL112
+def hL155 := [8191] ++ hL129
+def hL156 := [8191] ++ hL130
+def hL157 := [8191] ++ hL131
+def hL158 := [8191] ++ hL132
+def hL159 := [8191] ++ hL133
+def hL160 := [8807] ++ hL134
+def hL161 := [9151] ++ hL137
+def hL162 := [9397] ++ hL134
+def hL163 := [9397] ++ hL135
+def hL164 := [11743] ++ hL134
+def hL165 := [131071] ++ hL136
+def hL166 := [761] ++ hL139
+def hL167 := [823] ++ hL140
+def hL168 := [887] ++ hL141
+def hL169 := [887] ++ hL142
+def hL170 := [1103] ++ hL143
+def hL171 := [1103] ++ hL144
+def hL172 := [1103] ++ hL145
+def hL173 := [1523] ++ hL146
+def hL174 := [2063] ++ hL147
+def hL175 := [2063] ++ hL148
+def hL176 := [4817] ++ hL151
+def hL177 := [4933] ++ hL149
+def hL178 := [5503] ++ hL150
+def hL179 := [5503] ++ hL152
+def hL180 := [6121] ++ hL150
+def hL181 := [6143] ++ hL153
+def hL182 := [8191] ++ hL138
+def hL183 := [9343] ++ hL154
+def hL184 := [9397] ++ hL156
+def hL185 := [13183] ++ hL156
+def hL186 := [13183] ++ hL164
+def hL187 := [16381] ++ hL156
+def hL188 := [16381] ++ hL159
+def hL189 := [16381] ++ hL164
+def hL190 := [18793] ++ hL162
+def hL191 := [28411] ++ hL158
+def hL192 := [37591] ++ hL157
+def hL193 := [131071] ++ hL155
+def hL194 := [857] ++ hL166
+def hL195 := [887] ++ hL167
+def hL196 := [1031] ++ hL168
+def hL197 := [1471] ++ hL171
+def hL198 := [1471] ++ hL172
+def hL199 := [2063] ++ hL173
+def hL200 := [2297] ++ hL175
+def hL201 := [4127] ++ hL174
+def hL202 := [4943] ++ hL176
+def hL203 := [6121] ++ hL178
+def hL204 := [8191] ++ hL177
+def hL205 := [8807] ++ hL181
+def hL206 := [26161] ++ hL187
+def hL207 := [37591] ++ hL185
+def hL208 := [37591] ++ hL189
+def hL209 := [131071] ++ hL192
+def hL210 := [210943] ++ hL193
+def hL211 := [262111] ++ hL193
+def hL212 := [1033] ++ hL194
+def hL213 := [1151] ++ hL196
+def hL214 := [1523] ++ hL195
+def hL215 := [1523] ++ hL197
+def hL216 := [1523] ++ hL198
+def hL217 := [3181] ++ hL199
+def hL218 := [4127] ++ hL200
+def hL219 := [5503] ++ hL201
+def hL220 := [5693] ++ hL201
+def hL221 := [6143] ++ hL202
+def hL222 := [8191] ++ hL203
+def hL223 := [9343] ++ hL205
+def hL224 := [52321] ++ hL206
+def hL225 := [75181] ++ hL207
+def hL226 := [131071] ++ hL204
+def hL227 := [524287] ++ hL209
+def hL228 := [1103] ++ hL212
+def hL229 := [1523] ++ hL213
+def hL230 := [1531] ++ hL216
+def hL231 := [1811] ++ hL215
+def hL232 := [4127] ++ hL217
+def hL233 := [4397] ++ hL218
+def hL234 := [5693] ++ hL219
+def hL235 := [6143] ++ hL220
+def hL236 := [6491] ++ hL221
+def hL237 := [9887] ++ hL223
+def hL238 := [131071] ++ hL224
+def hL239 := [262111] ++ hL226
+def hL240 := [1471] ++ hL228
+def hL241 := [1523] ++ hL228
+def hL242 := [2063] ++ hL229
+def hL243 := [2063] ++ hL230
+def hL244 := [2063] ++ hL231
+def hL245 := [5503] ++ hL232
+def hL246 := [5503] ++ hL233
+def hL247 := [6143] ++ hL234
+def hL248 := [7591] ++ hL235
+def hL249 := [8447] ++ hL236
+def hL250 := [11743] ++ hL237
+def hL251 := [1523] ++ hL240
+def hL252 := [1663] ++ hL241
+def hL253 := [2207] ++ hL243
+def hL254 := [2207] ++ hL244
+def hL255 := [2663] ++ hL242
+def hL256 := [5693] ++ hL246
+def hL257 := [6143] ++ hL245
+def hL258 := [6277] ++ hL247
+def hL259 := [8807] ++ hL248
+def hL260 := [9343] ++ hL249
+def hL261 := [13183] ++ hL250
+def hL262 := [2111] ++ hL252
+def hL263 := [2297] ++ hL253
+def hL264 := [3181] ++ hL255
+def hL265 := [3623] ++ hL254
+def hL266 := [6143] ++ hL256
+def hL267 := [7103] ++ hL257
+def hL268 := [9343] ++ hL259
+def hL269 := [9887] ++ hL260
+def hL270 := [16381] ++ hL261
+def hL271 := [2287] ++ hL262
+def hL272 := [3181] ++ hL263
+def hL273 := [4127] ++ hL264
+def hL274 := [4127] ++ hL265
+def hL275 := [6277] ++ hL266
+def hL276 := [9397] ++ hL267
+def hL277 := [12983] ++ hL269
+def hL278 := [3301] ++ hL271
+def hL279 := [4127] ++ hL272
+def hL280 := [4943] ++ hL273
+def hL281 := [4943] ++ hL274
+def hL282 := [7591] ++ hL275
+def hL283 := [13183] ++ hL277
+def hL284 := [14207] ++ hL276
+def hL285 := [4817] ++ hL278
+def hL286 := [4943] ++ hL279
+def hL287 := [5503] ++ hL280
+def hL288 := [6143] ++ hL280
+def hL289 := [16381] ++ hL282
+def hL290 := [16381] ++ hL283
+def hL291 := [16381] ++ hL284
+def hL292 := [5503] ++ hL286
+def hL293 := [5693] ++ hL285
+def hL294 := [6143] ++ hL286
+def hL295 := [6143] ++ hL287
+def hL296 := [7103] ++ hL287
+def hL297 := [7103] ++ hL288
+def hL298 := [18127] ++ hL290
+def hL299 := [29873] ++ hL289
+def hL300 := [33023] ++ hL291
+def hL301 := [6143] ++ hL292
+def hL302 := [6143] ++ hL293
+def hL303 := [7103] ++ hL294
+def hL304 := [7103] ++ hL295
+def hL305 := [7621] ++ hL296
+def hL306 := [7621] ++ hL297
+def hL307 := [8807] ++ hL295
+def hL308 := [27191] ++ hL298
+def hL309 := [33023] ++ hL299
+def hL310 := [37591] ++ hL300
+def hL311 := [6203] ++ hL302
+def hL312 := [7103] ++ hL301
+def hL313 := [7621] ++ hL303
+def hL314 := [7621] ++ hL304
+def hL315 := [8191] ++ hL305
+def hL316 := [8807] ++ hL304
+def hL317 := [8807] ++ hL305
+def hL318 := [8807] ++ hL306
+def hL319 := [9887] ++ hL307
+def hL320 := [28031] ++ hL308
+def hL321 := [36767] ++ hL309
+def hL322 := [38183] ++ hL310
+def hL323 := [6863] ++ hL311
+def hL324 := [7621] ++ hL312
+def hL325 := [8807] ++ hL314
+def hL326 := [8807] ++ hL315
+def hL327 := [8831] ++ hL313
+def hL328 := [9397] ++ hL314
+def hL329 := [9397] ++ hL317
+def hL330 := [9397] ++ hL318
+def hL331 := [11743] ++ hL316
+def hL332 := [11743] ++ hL319
+def hL333 := [33791] ++ hL320
+def hL334 := [48767] ++ hL322
+def hL335 := [57173] ++ hL321
+def hL336 := [7331] ++ hL323
+def hL337 := [8831] ++ hL324
+def hL338 := [9397] ++ hL325
+def hL339 := [9397] ++ hL326
+def hL340 := [9397] ++ hL327
+def hL341 := [9887] ++ hL325
+def hL342 := [9887] ++ hL327
+def hL343 := [9887] ++ hL328
+def hL344 := [9887] ++ hL329
+def hL345 := [9887] ++ hL330
+def hL346 := [13183] ++ hL332
+def hL347 := [15241] ++ hL331
+def hL348 := [38543] ++ hL333
+def hL349 := [59747] ++ hL335
+def hL350 := [66047] ++ hL334
+def hL351 := [7591] ++ hL336
+def hL352 := [9887] ++ hL337
+def hL353 := [9887] ++ hL338
+def hL354 := [9887] ++ hL339
+def hL355 := [9887] ++ hL340
+def hL356 := [11743] ++ hL341
+def hL357 := [11743] ++ hL344
+def hL358 := [11743] ++ hL345
+def hL359 := [13183] ++ hL342
+def hL360 := [16381] ++ hL346
+def hL361 := [18287] ++ hL347
+def hL362 := [39551] ++ hL348
+def hL363 := [66047] ++ hL349
+def hL364 := [70607] ++ hL350
+def hL365 := [8447] ++ hL351
+def hL366 := [10211] ++ hL355
+def hL367 := [11743] ++ hL353
+def hL368 := [11867] ++ hL352
+def hL369 := [13183] ++ hL353
+def hL370 := [13183] ++ hL356
+def hL371 := [13183] ++ hL357
+def hL372 := [13183] ++ hL358
+def hL373 := [14207] ++ hL353
+def hL374 := [16381] ++ hL359
+def hL375 := [24767] ++ hL361
+def hL376 := [26161] ++ hL360
+def hL377 := [69247] ++ hL362
+def hL378 := [71551] ++ hL363
+def hL379 := [76367] ++ hL364
+def hL380 := [9343] ++ hL365
+def hL381 := [13183] ++ hL366
+def hL382 := [14207] ++ hL366
+def hL383 := [14207] ++ hL369
+def hL384 := [14207] ++ hL371
+def hL385 := [14207] ++ hL372
+def hL386 := [14831] ++ hL370
+def hL387 := [16381] ++ hL373
+def hL388 := [18793] ++ hL374
+def hL389 := [26423] ++ hL375
+def hL390 := [26573] ++ hL376
+def hL391 := [71411] ++ hL377
+def hL392 := [131063] ++ hL379
+def hL393 := [13723] ++ hL380
+def hL394 := [14207] ++ hL381
+def hL395 := [14831] ++ hL383
+def hL396 := [14831] ++ hL385
+def hL397 := [16381] ++ hL382
+def hL398 := [16381] ++ hL384
+def hL399 := [16381] ++ hL386
+def hL400 := [18287] ++ hL387
+def hL401 := [33023] ++ hL389
+def hL402 := [33023] ++ hL390
+def hL403 := [35327] ++ hL388
+def hL404 := [79103] ++ hL391
+def hL405 := [195071] ++ hL392
+def hL406 := [16381] ++ hL396
+def hL407 := [18287] ++ hL395
+def hL408 := [24571] ++ hL398
+def hL409 := [24767] ++ hL399
+def hL410 := [24767] ++ hL400
+def hL411 := [35051] ++ hL397
+def hL412 := [35327] ++ hL394
+def hL413 := [36767] ++ hL403
+def hL414 := [39551] ++ hL402
+def hL415 := [48767] ++ hL401
+def hL416 := [90227] ++ hL404
+def hL417 := [196583] ++ hL405
+def hL418 := [18287] ++ hL406
+def hL419 := [24767] ++ hL407
+def hL420 := [26161] ++ hL408
+def hL421 := [26423] ++ hL409
+def hL422 := [33023] ++ hL410
+def hL423 := [35327] ++ hL411
+def hL424 := [36767] ++ hL412
+def hL425 := [39551] ++ hL413
+def hL426 := [48767] ++ hL414
+def hL427 := [66047] ++ hL415
+def hL428 := [236783] ++ hL417
+def hL429 := [26161] ++ hL418
+def hL430 := [26161] ++ hL419
+def hL431 := [26573] ++ hL420
+def hL432 := [26573] ++ hL421
+def hL433 := [36767] ++ hL423
+def hL434 := [40847] ++ hL424
+def hL435 := [53147] ++ hL426
+def hL436 := [73727] ++ hL427
+def hL437 := [79103] ++ hL425
+def hL438 := [262127] ++ hL428
+def hL439 := [26423] ++ hL429
+def hL440 := [26573] ++ hL430
+def hL441 := [29663] ++ hL432
+def hL442 := [33023] ++ hL431
+def hL443 := [94207] ++ hL433
+def hL444 := [94207] ++ hL434
+def hL445 := [98297] ++ hL436
+def hL446 := [305471] ++ hL438
+def hL447 := [29663] ++ hL439
+def hL448 := [29663] ++ hL440
+def hL449 := [33023] ++ hL441
+def hL450 := [36857] ++ hL442
+def hL451 := [98047] ++ hL444
+def hL452 := [131063] ++ hL445
+def hL453 := [326561] ++ hL446
+def hL454 := [33023] ++ hL448
+def hL455 := [37591] ++ hL447
+def hL456 := [39551] ++ hL450
+def hL457 := [132071] ++ hL451
+def hL458 := [404113] ++ hL453
+def hL459 := [39551] ++ hL454
+def hL460 := [39551] ++ hL455
+def hL461 := [53147] ++ hL456
+def hL462 := [141311] ++ hL457
+def hL463 := [451103] ++ hL458
+def hL464 := [48767] ++ hL460
+def hL465 := [53147] ++ hL459
+def hL466 := [66047] ++ hL461
+def hL467 := [66047] ++ hL465
+def hL468 := [68597] ++ hL464
+def hL469 := [75181] ++ hL466
+def hL470 := [73727] ++ hL468
+def hL471 := [79103] ++ hL469
+def hL472 := [79103] ++ hL470
+def hL473 := [196583] ++ hL471
+def hL474 := [85247] ++ hL472
+def hL475 := [210943] ++ hL473
+def hL476 := [91463] ++ hL474
+def hL477 := [262111] ++ hL475
+def hL478 := [99053] ++ hL476
+def hL479 := [504991] ++ hL477
+def hL480 := [108631] ++ hL478
+def hL481 := [528383] ++ hL479
+def hL482 := [121951] ++ hL480
+def hL483 := [566911] ++ hL481
+def hL484 := [132071] ++ hL482
+def hL485 := [757487] ++ hL483
+def hL486 := [156971] ++ hL484
+def hL487 := [786431] ++ hL485
+def hL488 := [162947] ++ hL486
+def hL489 := [907223] ++ hL487
+def hL490 := [182927] ++ hL488
+def hL491 := [195071] ++ hL490
+def hL492 := [196583] ++ hL491
+def hL493 := [210943] ++ hL492
+def hL494 := [262111] ++ hL492
+def hL495 := [294911] ++ hL493
+def hL496 := [294911] ++ hL494
+def hL497 := [372871] ++ hL495
+def hL498 := [372871] ++ hL496
+def hL499 := [407221] ++ hL497
+def hL500 := [451103] ++ hL499
 
 variable {m : ℕ} {P : Finset ℕ}
 
-def x0 : List ℕ := [69247,8191,3847,541,271,43] ++ hL26
-def y0 : List ℕ := [66047,33023,23081,16381,12983,6491,6143,5503,4327,4127,3181,2063,1663,1117,1031,887,443,383,311,257,191,127,103,101,73,67,47,23,3]
+def x0 := [69247,8191,3847,541,271,43] ++ hL26
+def y0 := [66047,33023,23081,16381,12983,6491,6143,5503,4327,4127,3181,2063,1663,1117,1031,887,443,383,311,257,191,127,103,101,73,67,47,23,3]
 set_option maxHeartbeats 0 in
 theorem c0 : windowCertificate [] x0 y0 69247 = true := by
   decide +kernel
@@ -3794,8 +4123,8 @@ theorem d0 (C : Ctx P m) : St P x0 y0 69247 → False := by
   apply ofCertificate C c0 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x1 : List ℕ := [4327,541,271,43] ++ hL26
-def y1 : List ℕ := [4127,3847,3181,2063,1663,1117,1031,887,443,383,311,257,191,127,103,101,73,67,47,23,3]
+def x1 := [4327,541,271,43] ++ hL26
+def y1 := [4127,3847,3181,2063,1663,1117,1031,887,443,383,311,257,191,127,103,101,73,67,47,23,3]
 set_option maxHeartbeats 0 in
 theorem c1 : windowCertificate [] x1 y1 4327 = true := by
   decide +kernel
@@ -3803,8 +4132,8 @@ theorem d1 (C : Ctx P m) : St P x1 y1 4327 → False := by
   apply ofCertificate C c1 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x2 : List ℕ := [30781,15391,8191,5503,541,271,43] ++ hL26
-def y2 : List ℕ := [16381,14207,12983,7103,6491,6143,4327,4127,3847,3181,2063,1663,1117,1031,887,443,383,311,257,191,127,103,101,73,67,47,23,3]
+def x2 := [30781,15391,8191,5503,541,271,43] ++ hL26
+def y2 := [16381,14207,12983,7103,6491,6143,4327,4127,3847,3181,2063,1663,1117,1031,887,443,383,311,257,191,127,103,101,73,67,47,23,3]
 set_option maxHeartbeats 0 in
 theorem c2 : windowCertificate [] x2 y2 61561 = true := by
   decide +kernel
@@ -3812,8 +4141,8 @@ theorem d2 (C : Ctx P m) : St P x2 y2 61561 → False := by
   apply ofCertificate C c2 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x3 : List ℕ := [8191,5503,541,271,43] ++ hL26
-def y3 : List ℕ := [14207,12983,7103,6491,6143,4327,4127,3847,3181,2063,1663,1117,1031,887,443,383,311,257,191,127,103,101,73,67,47,23,3]
+def x3 := [8191,5503,541,271,43] ++ hL26
+def y3 := [14207,12983,7103,6491,6143,4327,4127,3847,3181,2063,1663,1117,1031,887,443,383,311,257,191,127,103,101,73,67,47,23,3]
 set_option maxHeartbeats 0 in
 theorem c3 : windowCertificate [(x2, y2, 61561)] x3 y3 8191 = true := by
   decide +kernel
@@ -3824,8 +4153,8 @@ theorem d3 (C : Ctx P m) : St P x3 y3 8191 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d2 C
 
-def x4 : List ℕ := [43] ++ hL26
-def y4 : List ℕ := [23,3]
+def x4 := [43] ++ hL26
+def y4 := [23,3]
 set_option maxHeartbeats 0 in
 theorem c4 : windowCertificate [(x0, y0, 69247), (x1, y1, 4327), (x3, y3, 8191)] x4 y4 43 = true := by
   decide +kernel
@@ -3838,8 +4167,8 @@ theorem d4 (C : Ctx P m) : St P x4 y4 43 → False := by
   · exact d1 C
   · exact d3 C
 
-def x5 : List ℕ := [73,67] ++ hL26
-def y5 : List ℕ := [6863,6143,5693,4817,4421,2287,2143,2111,1741,1663,1607,857,571,401,383,311,263,191,131,127,103,47,43,23,3]
+def x5 := [73,67] ++ hL26
+def y5 := [6863,6143,5693,4817,4421,2287,2143,2111,1741,1663,1607,857,571,401,383,311,263,191,131,127,103,47,43,23,3]
 set_option maxHeartbeats 0 in
 theorem c5 : windowCertificate [] x5 y5 4609 = true := by
   decide +kernel
@@ -3847,8 +4176,8 @@ theorem d5 (C : Ctx P m) : St P x5 y5 4609 → False := by
   apply ofCertificate C c5 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x6 : List ℕ := [524287,69247] ++ hL136
-def y6 : List ℕ := [786431,616703,290047,262111,240607,210943,196583,149503,138493,131071,90227,79103] ++ hL362
+def x6 := [524287,69247] ++ hL136
+def y6 := [786431,616703,290047,262111,240607,210943,196583,149503,138493,131071,90227,79103] ++ hL362
 set_option maxHeartbeats 0 in
 theorem c6 : windowCertificate [] x6 y6 524287 = true := by
   decide +kernel
@@ -3856,8 +4185,8 @@ theorem d6 (C : Ctx P m) : St P x6 y6 524287 → False := by
   apply ofCertificate C c6 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x7 : List ℕ := [149503] ++ hL165
-def y7 : List ℕ := [262111,210943,207743,196583] ++ hL416
+def x7 := [149503] ++ hL165
+def y7 := [262111,210943,207743,196583] ++ hL416
 set_option maxHeartbeats 0 in
 theorem c7 : windowCertificate [] x7 y7 149503 = true := by
   decide +kernel
@@ -3865,8 +4194,8 @@ theorem d7 (C : Ctx P m) : St P x7 y7 149503 → False := by
   apply ofCertificate C c7 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x8 : List ℕ := [33554167,4194271,1048573,524287,262111,210943] ++ hL165
-def y8 : List ℕ := [912961303,805300007,738197503,667273727,612366631,492762847,459218471,315752447,222755807,201325001,157876223,138412031,111212287,106364927,100650623,73125887,52625407,46137211,38273023,37125967,30797677,27803071,20852303,19734527,9281491,6291437,4933631,4570367,4431871,3289087,1737691,1265657,786431,616703,524221,207743,196583,149503] ++ hL416
+def x8 := [33554167,4194271,1048573,524287,262111,210943] ++ hL165
+def y8 := [912961303,805300007,738197503,667273727,612366631,492762847,459218471,315752447,222755807,201325001,157876223,138412031,111212287,106364927,100650623,73125887,52625407,46137211,38273023,37125967,30797677,27803071,20852303,19734527,9281491,6291437,4933631,4570367,4431871,3289087,1737691,1265657,786431,616703,524221,207743,196583,149503] ++ hL416
 set_option maxHeartbeats 0 in
 theorem c8 : windowCertificate [] x8 y8 1073733313 = true := by
   decide +kernel
@@ -3874,8 +4203,8 @@ theorem d8 (C : Ctx P m) : St P x8 y8 1073733313 → False := by
   apply ofCertificate C c8 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x9 : List ℕ := [33554167,4194271,1048573,524287,262111,210943] ++ hL165
-def y9 : List ℕ := [667273727,612366631,492762847,459218471,315752447,222755807,201325001,157876223,138412031,111212287,106364927,100650623,73125887,52625407,46137211,38273023,37125967,30797677,27803071,20852303,19734527,9281491,6291437,4933631,4570367,4431871,3289087,1737691,1265657,786431,616703,524221,207743,196583,149503] ++ hL416
+def x9 := [33554167,4194271,1048573,524287,262111,210943] ++ hL165
+def y9 := [667273727,612366631,492762847,459218471,315752447,222755807,201325001,157876223,138412031,111212287,106364927,100650623,73125887,52625407,46137211,38273023,37125967,30797677,27803071,20852303,19734527,9281491,6291437,4933631,4570367,4431871,3289087,1737691,1265657,786431,616703,524221,207743,196583,149503] ++ hL416
 set_option maxHeartbeats 0 in
 theorem c9 : windowCertificate [(x8, y8, 1073733313)] x9 y9 536866657 = true := by
   decide +kernel
@@ -3886,8 +4215,8 @@ theorem d9 (C : Ctx P m) : St P x9 y9 536866657 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d8 C
 
-def x10 : List ℕ := [4431871,1048573,524287,262111,210943] ++ hL165
-def y10 : List ℕ := [37125967,30797677,19734527,9281491,6291437,4933631,4194271,3289087,1737691,1265657,786431,616703,524221,207743,196583,149503] ++ hL416
+def x10 := [4431871,1048573,524287,262111,210943] ++ hL165
+def y10 := [37125967,30797677,19734527,9281491,6291437,4933631,4194271,3289087,1737691,1265657,786431,616703,524221,207743,196583,149503] ++ hL416
 set_option maxHeartbeats 0 in
 theorem c10 : windowCertificate [] x10 y10 35454961 = true := by
   decide +kernel
@@ -3895,8 +4224,8 @@ theorem d10 (C : Ctx P m) : St P x10 y10 35454961 → False := by
   apply ofCertificate C c10 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x11 : List ℕ := [1048573,524287,262111,210943] ++ hL165
-def y11 : List ℕ := [3289087,1737691,1265657,786431,616703,524221,207743,196583,149503] ++ hL416
+def x11 := [1048573,524287,262111,210943] ++ hL165
+def y11 := [3289087,1737691,1265657,786431,616703,524221,207743,196583,149503] ++ hL416
 set_option maxHeartbeats 0 in
 theorem c11 : windowCertificate [(x9, y9, 536866657), (x10, y10, 35454961)] x11 y11 2097145 = true := by
   decide +kernel
@@ -3908,8 +4237,8 @@ theorem d11 (C : Ctx P m) : St P x11 y11 2097145 → False := by
   · exact d9 C
   · exact d10 C
 
-def x12 : List ℕ := [262111] ++ hL165
-def y12 : List ℕ := [240607,210943,207743,196583,149503] ++ hL416
+def x12 := [262111] ++ hL165
+def y12 := [240607,210943,207743,196583,149503] ++ hL416
 set_option maxHeartbeats 0 in
 theorem c12 : windowCertificate [] x12 y12 262111 = true := by
   decide +kernel
@@ -3917,8 +4246,8 @@ theorem d12 (C : Ctx P m) : St P x12 y12 262111 → False := by
   apply ofCertificate C c12 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x13 : List ℕ := hL165
-def y13 : List ℕ := [210943,207743,196583,149503] ++ hL416
+def x13 := hL165
+def y13 := [210943,207743,196583,149503] ++ hL416
 set_option maxHeartbeats 0 in
 theorem c13 : windowCertificate [(x12, y12, 262111)] x13 y13 131071 = true := by
   decide +kernel
@@ -3929,8 +4258,8 @@ theorem d13 (C : Ctx P m) : St P x13 y13 131071 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d12 C
 
-def x14 : List ℕ := hL165
-def y14 : List ℕ := hL416
+def x14 := hL165
+def y14 := hL416
 set_option maxHeartbeats 0 in
 theorem c14 : windowCertificate [(x7, y7, 149503), (x11, y11, 2097145), (x13, y13, 131071)] x14 y14 131071 = true := by
   decide +kernel
@@ -3943,8 +4272,8 @@ theorem d14 (C : Ctx P m) : St P x14 y14 131071 → False := by
   · exact d11 C
   · exact d13 C
 
-def x15 : List ℕ := hL136
-def y15 : List ℕ := [131071] ++ hL416
+def x15 := hL136
+def y15 := [131071] ++ hL416
 set_option maxHeartbeats 0 in
 theorem c15 : windowCertificate [] x15 y15 131041 = true := by
   decide +kernel
@@ -3952,8 +4281,8 @@ theorem d15 (C : Ctx P m) : St P x15 y15 131041 → False := by
   apply ofCertificate C c15 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x16 : List ℕ := hL94
-def y16 : List ℕ := [8447,8191] ++ hL236
+def x16 := hL94
+def y16 := [8447,8191] ++ hL236
 set_option maxHeartbeats 0 in
 theorem c16 : windowCertificate [] x16 y16 8641 = true := by
   decide +kernel
@@ -3961,8 +4290,8 @@ theorem d16 (C : Ctx P m) : St P x16 y16 8641 → False := by
   apply ofCertificate C c16 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x17 : List ℕ := hL59
-def y17 : List ℕ := hL45
+def x17 := hL59
+def y17 := hL45
 set_option maxHeartbeats 0 in
 theorem c17 : windowCertificate [(x6, y6, 524287), (x14, y14, 131071), (x15, y15, 131041), (x16, y16, 8641)] x17 y17 205 = true := by
   decide +kernel
@@ -3976,8 +4305,8 @@ theorem d17 (C : Ctx P m) : St P x17 y17 205 → False := by
   · exact d15 C
   · exact d16 C
 
-def x18 : List ℕ := [69247,16381,8191,571,541,271,127] ++ hL42
-def y18 : List ℕ := [74167,48767,28031,27407,18541,12983,9343,6491,6143,4567,4327,1523,761,383,311,263,191,131,103] ++ hL1
+def x18 := [69247,16381,8191,571,541,271,127] ++ hL42
+def y18 := [74167,48767,28031,27407,18541,12983,9343,6491,6143,4567,4327,1523,761,383,311,263,191,131,103] ++ hL1
 set_option maxHeartbeats 0 in
 theorem c18 : windowCertificate [] x18 y18 69247 = true := by
   decide +kernel
@@ -3985,8 +4314,8 @@ theorem d18 (C : Ctx P m) : St P x18 y18 69247 → False := by
   apply ofCertificate C c18 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x19 : List ℕ := [16381,8191,571,541,271,127] ++ hL42
-def y19 : List ℕ := [69247,48767,28031,27407,18541,12983,9343,6491,6143,4567,4327,1523,761,383,311,263,191,131,103] ++ hL1
+def x19 := [16381,8191,571,541,271,127] ++ hL42
+def y19 := [69247,48767,28031,27407,18541,12983,9343,6491,6143,4567,4327,1523,761,383,311,263,191,131,103] ++ hL1
 set_option maxHeartbeats 0 in
 theorem c19 : windowCertificate [] x19 y19 65521 = true := by
   decide +kernel
@@ -3994,8 +4323,8 @@ theorem d19 (C : Ctx P m) : St P x19 y19 65521 → False := by
   apply ofCertificate C c19 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x20 : List ℕ := [138493,131071,69247,18541,8191,571,541,271,127] ++ hL42
-def y20 : List ℕ := [262111,196583,27407,16381,12983,9343,6491,6143,4567,4327,1523,761,383,311,263,191,131,103] ++ hL1
+def x20 := [138493,131071,69247,18541,8191,571,541,271,127] ++ hL42
+def y20 := [262111,196583,27407,16381,12983,9343,6491,6143,4567,4327,1523,761,383,311,263,191,131,103] ++ hL1
 set_option maxHeartbeats 0 in
 theorem c20 : windowCertificate [] x20 y20 276985 = true := by
   decide +kernel
@@ -4003,8 +4332,8 @@ theorem d20 (C : Ctx P m) : St P x20 y20 276985 → False := by
   apply ofCertificate C c20 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x21 : List ℕ := [524221,292351,262111,131071,69247,18541,8191,571,541,271,127] ++ hL42
-def y21 : List ℕ := [196583,138493,27407,16381,12983,9343,6491,6143,4567,4327,1523,761,383,311,263,191,131,103] ++ hL1
+def x21 := [524221,292351,262111,131071,69247,18541,8191,571,541,271,127] ++ hL42
+def y21 := [196583,138493,27407,16381,12983,9343,6491,6143,4567,4327,1523,761,383,311,263,191,131,103] ++ hL1
 set_option maxHeartbeats 0 in
 theorem c21 : windowCertificate [] x21 y21 524221 = true := by
   decide +kernel
@@ -4012,8 +4341,8 @@ theorem d21 (C : Ctx P m) : St P x21 y21 524221 → False := by
   apply ofCertificate C c21 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x22 : List ℕ := [131071,69247,18541,8191,571,541,271,127] ++ hL42
-def y22 : List ℕ := [27407,16381,12983,9343,6491,6143,4567,4327,1523,761,383,311,263,191,131,103] ++ hL1
+def x22 := [131071,69247,18541,8191,571,541,271,127] ++ hL42
+def y22 := [27407,16381,12983,9343,6491,6143,4567,4327,1523,761,383,311,263,191,131,103] ++ hL1
 set_option maxHeartbeats 0 in
 theorem c22 : windowCertificate [(x20, y20, 276985), (x21, y21, 524221)] x22 y22 131071 = true := by
   decide +kernel
@@ -4025,8 +4354,8 @@ theorem d22 (C : Ctx P m) : St P x22 y22 131071 → False := by
   · exact d20 C
   · exact d21 C
 
-def x23 : List ℕ := [8191,571,541,271,127] ++ hL42
-def y23 : List ℕ := [16381,12983,9343,6491,6143,4567,4327,1523,761,383,311,263,191,131,103] ++ hL1
+def x23 := [8191,571,541,271,127] ++ hL42
+def y23 := [16381,12983,9343,6491,6143,4567,4327,1523,761,383,311,263,191,131,103] ++ hL1
 set_option maxHeartbeats 0 in
 theorem c23 : windowCertificate [(x22, y22, 131071)] x23 y23 16381 = true := by
   decide +kernel
@@ -4037,8 +4366,8 @@ theorem d23 (C : Ctx P m) : St P x23 y23 16381 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d22 C
 
-def x24 : List ℕ := hL26
-def y24 : List ℕ := [67,47,43,23,3]
+def x24 := hL26
+def y24 := [67,47,43,23,3]
 set_option maxHeartbeats 0 in
 theorem c24 : windowCertificate [(x17, y17, 205), (x18, y18, 69247), (x19, y19, 65521), (x23, y23, 16381)] x24 y24 73 = true := by
   decide +kernel
@@ -4052,8 +4381,8 @@ theorem d24 (C : Ctx P m) : St P x24 y24 73 → False := by
   · exact d19 C
   · exact d23 C
 
-def x25 : List ℕ := [524287,131071,34303,13183,5503,127] ++ hL58
-def y25 : List ℕ := [823271,786431,780287,500953,316391,274423,205817,195071,132071,115823,58367,48767,14591,9887,8191,6143,4943,4127,2143,2063,1823,1607,1523,1031,911,823,761,617,607,401,383,257,227,191,151,113,47,37,23,3]
+def x25 := [524287,131071,34303,13183,5503,127] ++ hL58
+def y25 := [823271,786431,780287,500953,316391,274423,205817,195071,132071,115823,58367,48767,14591,9887,8191,6143,4943,4127,2143,2063,1823,1607,1523,1031,911,823,761,617,607,401,383,257,227,191,151,113,47,37,23,3]
 set_option maxHeartbeats 0 in
 theorem c25 : windowCertificate [] x25 y25 1048573 = true := by
   decide +kernel
@@ -4061,8 +4390,8 @@ theorem d25 (C : Ctx P m) : St P x25 y25 1048573 → False := by
   apply ofCertificate C c25 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x26 : List ℕ := [13183,5503,127] ++ hL58
-def y26 : List ℕ := [14591,9887,8191,6143,4943,4127,2143,2063,1823,1607,1523,1031,911,823,761,617,607,401,383,257,227,191,151,113,47,37,23,3]
+def x26 := [13183,5503,127] ++ hL58
+def y26 := [14591,9887,8191,6143,4943,4127,2143,2063,1823,1607,1523,1031,911,823,761,617,607,401,383,257,227,191,151,113,47,37,23,3]
 set_option maxHeartbeats 0 in
 theorem c26 : windowCertificate [(x25, y25, 1048573)] x26 y26 26365 = true := by
   decide +kernel
@@ -4073,8 +4402,8 @@ theorem d26 (C : Ctx P m) : St P x26 y26 26365 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d25 C
 
-def x27 : List ℕ := [274423,34303,16381,13183,8191,127] ++ hL58
-def y27 : List ℕ := [418303,393143,316391,313727,262127,207517,205817,195071,131071,131063,115823,66047,58367,48767,33023,14591,9887,9803,6143,5503,4943,4127,2143,2063,1823,1607,1523,1031,911,823,761,617,607,401,383,257,227,191,151,113,47,37,23,3]
+def x27 := [274423,34303,16381,13183,8191,127] ++ hL58
+def y27 := [418303,393143,316391,313727,262127,207517,205817,195071,131071,131063,115823,66047,58367,48767,33023,14591,9887,9803,6143,5503,4943,4127,2143,2063,1823,1607,1523,1031,911,823,761,617,607,401,383,257,227,191,151,113,47,37,23,3]
 set_option maxHeartbeats 0 in
 theorem c27 : windowCertificate [] x27 y27 274423 = true := by
   decide +kernel
@@ -4082,8 +4411,8 @@ theorem d27 (C : Ctx P m) : St P x27 y27 274423 → False := by
   apply ofCertificate C c27 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x28 : List ℕ := [34303,16381,13183,8191,127] ++ hL58
-def y28 : List ℕ := [131063,115823,66047,58367,48767,33023,14591,9887,9803,6143,5503,4943,4127,2143,2063,1823,1607,1523,1031,911,823,761,617,607,401,383,257,227,191,151,113,47,37,23,3]
+def x28 := [34303,16381,13183,8191,127] ++ hL58
+def y28 := [131063,115823,66047,58367,48767,33023,14591,9887,9803,6143,5503,4943,4127,2143,2063,1823,1607,1523,1031,911,823,761,617,607,401,383,257,227,191,151,113,47,37,23,3]
 set_option maxHeartbeats 0 in
 theorem c28 : windowCertificate [(x27, y27, 274423)] x28 y28 68605 = true := by
   decide +kernel
@@ -4094,8 +4423,8 @@ theorem d28 (C : Ctx P m) : St P x28 y28 68605 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d27 C
 
-def x29 : List ℕ := [8191,127] ++ hL58
-def y29 : List ℕ := [9887,9803,6143,5503,4943,4127,2143,2063,1823,1607,1523,1031,911,823,761,617,607,401,383,257,227,191,151,113,47,37,23,3]
+def x29 := [8191,127] ++ hL58
+def y29 := [9887,9803,6143,5503,4943,4127,2143,2063,1823,1607,1523,1031,911,823,761,617,607,401,383,257,227,191,151,113,47,37,23,3]
 set_option maxHeartbeats 0 in
 theorem c29 : windowCertificate [(x28, y28, 68605)] x29 y29 8191 = true := by
   decide +kernel
@@ -4106,8 +4435,8 @@ theorem d29 (C : Ctx P m) : St P x29 y29 8191 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d28 C
 
-def x30 : List ℕ := [110281,8191,5503,823,151] ++ hL58
-def y30 : List ℕ := [102911,39503,34303,20233,19751,16381,7247,6143,4937,4831,4127,3623,2143,2063,1811,1607,1031,617,401,383,257,191,127,113,47,37,23,3]
+def x30 := [110281,8191,5503,823,151] ++ hL58
+def y30 := [102911,39503,34303,20233,19751,16381,7247,6143,4937,4831,4127,3623,2143,2063,1811,1607,1031,617,401,383,257,191,127,113,47,37,23,3]
 set_option maxHeartbeats 0 in
 theorem c30 : windowCertificate [] x30 y30 110281 = true := by
   decide +kernel
@@ -4115,8 +4444,8 @@ theorem d30 (C : Ctx P m) : St P x30 y30 110281 → False := by
   apply ofCertificate C c30 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x31 : List ℕ := [823,151] ++ hL58
-def y31 : List ℕ := [4127,3623,2143,2063,1811,1607,1031,617,401,383,257,191,127,113,47,37,23,3]
+def x31 := [823,151] ++ hL58
+def y31 := [4127,3623,2143,2063,1811,1607,1031,617,401,383,257,191,127,113,47,37,23,3]
 set_option maxHeartbeats 0 in
 theorem c31 : windowCertificate [(x30, y30, 110281)] x31 y31 3289 = true := by
   decide +kernel
@@ -4127,8 +4456,8 @@ theorem d31 (C : Ctx P m) : St P x31 y31 3289 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d30 C
 
-def x32 : List ℕ := hL58
-def y32 : List ℕ := [113,47,37,23,3]
+def x32 := hL58
+def y32 := [113,47,37,23,3]
 set_option maxHeartbeats 0 in
 theorem c32 : windowCertificate [(x26, y26, 26365), (x29, y29, 8191), (x31, y31, 3289)] x32 y32 103 = true := by
   decide +kernel
@@ -4141,8 +4470,8 @@ theorem d32 (C : Ctx P m) : St P x32 y32 103 → False := by
   · exact d29 C
   · exact d31 C
 
-def x33 : List ℕ := hL28
-def y33 : List ℕ := [101,67,47,37,23,3]
+def x33 := hL28
+def y33 := [101,67,47,37,23,3]
 set_option maxHeartbeats 0 in
 theorem c33 : windowCertificate [] x33 y33 85 = true := by
   decide +kernel
@@ -4150,8 +4479,8 @@ theorem d33 (C : Ctx P m) : St P x33 y33 85 → False := by
   apply ofCertificate C c33 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x34 : List ℕ := hL17
-def y34 : List ℕ := [23,3]
+def x34 := hL17
+def y34 := [23,3]
 set_option maxHeartbeats 0 in
 theorem c34 : windowCertificate [(x4, y4, 43), (x5, y5, 4609), (x24, y24, 73), (x32, y32, 103), (x33, y33, 85)] x34 y34 37 = true := by
   decide +kernel
@@ -4166,8 +4495,8 @@ theorem d34 (C : Ctx P m) : St P x34 y34 37 → False := by
   · exact d32 C
   · exact d33 C
 
-def x35 : List ℕ := [524221,262111,149503,131071,8191,1471,1117,191] ++ hL53
-def y35 : List ℕ := [214463,196583,70607,36671,28031,16381,9343,6701,6143,4583,1103,1031,383,367,311,257] ++ hL11
+def x35 := [524221,262111,149503,131071,8191,1471,1117,191] ++ hL53
+def y35 := [214463,196583,70607,36671,28031,16381,9343,6701,6143,4583,1103,1031,383,367,311,257] ++ hL11
 set_option maxHeartbeats 0 in
 theorem c35 : windowCertificate [] x35 y35 524221 = true := by
   decide +kernel
@@ -4175,8 +4504,8 @@ theorem d35 (C : Ctx P m) : St P x35 y35 524221 → False := by
   apply ofCertificate C c35 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x36 : List ℕ := [131071,8191,1471,1117,191] ++ hL53
-def y36 : List ℕ := [70607,36671,28031,16381,9343,6701,6143,4583,1103,1031,383,367,311,257] ++ hL11
+def x36 := [131071,8191,1471,1117,191] ++ hL53
+def y36 := [70607,36671,28031,16381,9343,6701,6143,4583,1103,1031,383,367,311,257] ++ hL11
 set_option maxHeartbeats 0 in
 theorem c36 : windowCertificate [(x35, y35, 524221)] x36 y36 131071 = true := by
   decide +kernel
@@ -4187,8 +4516,8 @@ theorem d36 (C : Ctx P m) : St P x36 y36 131071 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d35 C
 
-def x37 : List ℕ := [1471,191] ++ hL53
-def y37 : List ℕ := [1117,1103,1031,383,367,311,257] ++ hL11
+def x37 := [1471,191] ++ hL53
+def y37 := [1117,1103,1031,383,367,311,257] ++ hL11
 set_option maxHeartbeats 0 in
 theorem c37 : windowCertificate [] x37 y37 1471 = true := by
   decide +kernel
@@ -4196,8 +4525,8 @@ theorem d37 (C : Ctx P m) : St P x37 y37 1471 → False := by
   apply ofCertificate C c37 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x38 : List ℕ := [191] ++ hL53
-def y38 : List ℕ := [1103,1031,383,367,311,257] ++ hL11
+def x38 := [191] ++ hL53
+def y38 := [1103,1031,383,367,311,257] ++ hL11
 set_option maxHeartbeats 0 in
 theorem c38 : windowCertificate [(x36, y36, 131071), (x37, y37, 1471)] x38 y38 761 = true := by
   decide +kernel
@@ -4209,8 +4538,8 @@ theorem d38 (C : Ctx P m) : St P x38 y38 761 → False := by
   · exact d36 C
   · exact d37 C
 
-def x39 : List ℕ := [4111,367,257] ++ hL53
-def y39 : List ℕ := [9343,8807,8221,8191,7591,6143,5693,3083,1663,733,383,311] ++ hL31
+def x39 := [4111,367,257] ++ hL53
+def y39 := [9343,8807,8221,8191,7591,6143,5693,3083,1663,733,383,311] ++ hL31
 set_option maxHeartbeats 0 in
 theorem c39 : windowCertificate [] x39 y39 8221 = true := by
   decide +kernel
@@ -4218,8 +4547,8 @@ theorem d39 (C : Ctx P m) : St P x39 y39 8221 → False := by
   apply ofCertificate C c39 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x40 : List ℕ := [7591,367,257] ++ hL53
-def y40 : List ℕ := [6143,5693,4111,3083,1663,733,383,311] ++ hL31
+def x40 := [7591,367,257] ++ hL53
+def y40 := [6143,5693,4111,3083,1663,733,383,311] ++ hL31
 set_option maxHeartbeats 0 in
 theorem c40 : windowCertificate [] x40 y40 7591 = true := by
   decide +kernel
@@ -4227,8 +4556,8 @@ theorem d40 (C : Ctx P m) : St P x40 y40 7591 → False := by
   apply ofCertificate C c40 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x41 : List ℕ := [9343,8191,367,257] ++ hL53
-def y41 : List ℕ := [11743,8807,7591,6143,5693,4111,3083,1663,733,383,311] ++ hL31
+def x41 := [9343,8191,367,257] ++ hL53
+def y41 := [11743,8807,7591,6143,5693,4111,3083,1663,733,383,311] ++ hL31
 set_option maxHeartbeats 0 in
 theorem c41 : windowCertificate [] x41 y41 9343 = true := by
   decide +kernel
@@ -4236,8 +4565,8 @@ theorem d41 (C : Ctx P m) : St P x41 y41 9343 → False := by
   apply ofCertificate C c41 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x42 : List ℕ := [11743,8191,367,257] ++ hL53
-def y42 : List ℕ := [9343,8807,7591,6143,5693,4111,3083,1663,733,383,311] ++ hL31
+def x42 := [11743,8191,367,257] ++ hL53
+def y42 := [9343,8807,7591,6143,5693,4111,3083,1663,733,383,311] ++ hL31
 set_option maxHeartbeats 0 in
 theorem c42 : windowCertificate [] x42 y42 11743 = true := by
   decide +kernel
@@ -4245,8 +4574,8 @@ theorem d42 (C : Ctx P m) : St P x42 y42 11743 → False := by
   apply ofCertificate C c42 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x43 : List ℕ := [367,257] ++ hL53
-def y43 : List ℕ := [7591,6143,5693,4111,3083,1663,733,383,311] ++ hL31
+def x43 := [367,257] ++ hL53
+def y43 := [7591,6143,5693,4111,3083,1663,733,383,311] ++ hL31
 set_option maxHeartbeats 0 in
 theorem c43 : windowCertificate [(x41, y41, 9343), (x42, y42, 11743)] x43 y43 5857 = true := by
   decide +kernel
@@ -4258,8 +4587,8 @@ theorem d43 (C : Ctx P m) : St P x43 y43 5857 → False := by
   · exact d41 C
   · exact d42 C
 
-def x44 : List ℕ := [524287,131071,12553,6277] ++ hL112
-def y44 : List ℕ := [955967,914783,786431,602543,562943,238991,98047,76231,59747,57173,36767,29873,8191] ++ hL266
+def x44 := [524287,131071,12553,6277] ++ hL112
+def y44 := [955967,914783,786431,602543,562943,238991,98047,76231,59747,57173,36767,29873,8191] ++ hL266
 set_option maxHeartbeats 0 in
 theorem c44 : windowCertificate [] x44 y44 1048573 = true := by
   decide +kernel
@@ -4267,8 +4596,8 @@ theorem d44 (C : Ctx P m) : St P x44 y44 1048573 → False := by
   apply ofCertificate C c44 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x45 : List ℕ := [76231] ++ hL183
-def y45 : List ℕ := [131071,98047] ++ hL378
+def x45 := [76231] ++ hL183
+def y45 := [131071,98047] ++ hL378
 set_option maxHeartbeats 0 in
 theorem c45 : windowCertificate [] x45 y45 152461 = true := by
   decide +kernel
@@ -4276,8 +4605,8 @@ theorem d45 (C : Ctx P m) : St P x45 y45 152461 → False := by
   apply ofCertificate C c45 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x46 : List ℕ := [16777183,4194271,2096893,1048447,524287,131071,98047] ++ hL183
-def y46 : List ℕ := [288227327,219807743,219149407,205695487,157342847,134912671,109051903,100663097,93280511,78671423,73269247,62672843,50592251,39335711,33554167,30590663,27475967,24206591,19283951,15295331,12855967,12581357,10196887,9833927,9412511,8454143,7318271,6868991,4820987,4579327,3587711,3145721,2458481,1048573,1008607,914783,896927,858623,851863,819493,803497,786431,562943,528383,262111,252151,196583,76231] ++ hL378
+def x46 := [16777183,4194271,2096893,1048447,524287,131071,98047] ++ hL183
+def y46 := [288227327,219807743,219149407,205695487,157342847,134912671,109051903,100663097,93280511,78671423,73269247,62672843,50592251,39335711,33554167,30590663,27475967,24206591,19283951,15295331,12855967,12581357,10196887,9833927,9412511,8454143,7318271,6868991,4820987,4579327,3587711,3145721,2458481,1048573,1008607,914783,896927,858623,851863,819493,803497,786431,562943,528383,262111,252151,196583,76231] ++ hL378
 set_option maxHeartbeats 0 in
 theorem c46 : windowCertificate [] x46 y46 268434913 = true := by
   decide +kernel
@@ -4285,8 +4614,8 @@ theorem d46 (C : Ctx P m) : St P x46 y46 268434913 → False := by
   apply ofCertificate C c46 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x47 : List ℕ := [4194271,2096893,1048447,524287,131071,98047] ++ hL183
-def y47 : List ℕ := [30590663,27475967,24206591,19283951,16777183,15295331,12855967,12581357,10196887,9833927,9412511,8454143,7318271,6868991,4820987,4579327,3587711,3145721,2458481,1048573,1008607,914783,896927,858623,851863,819493,803497,786431,562943,528383,262111,252151,196583,76231] ++ hL378
+def x47 := [4194271,2096893,1048447,524287,131071,98047] ++ hL183
+def y47 := [30590663,27475967,24206591,19283951,16777183,15295331,12855967,12581357,10196887,9833927,9412511,8454143,7318271,6868991,4820987,4579327,3587711,3145721,2458481,1048573,1008607,914783,896927,858623,851863,819493,803497,786431,562943,528383,262111,252151,196583,76231] ++ hL378
 set_option maxHeartbeats 0 in
 theorem c47 : windowCertificate [] x47 y47 33554161 = true := by
   decide +kernel
@@ -4294,8 +4623,8 @@ theorem d47 (C : Ctx P m) : St P x47 y47 33554161 → False := by
   apply ofCertificate C c47 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x48 : List ℕ := [2096893,1048447,524287,131071,98047] ++ hL183
-def y48 : List ℕ := [3587711,3145721,2458481,1048573,1008607,914783,896927,858623,851863,819493,803497,786431,562943,528383,262111,252151,196583,76231] ++ hL378
+def x48 := [2096893,1048447,524287,131071,98047] ++ hL183
+def y48 := [3587711,3145721,2458481,1048573,1008607,914783,896927,858623,851863,819493,803497,786431,562943,528383,262111,252151,196583,76231] ++ hL378
 set_option maxHeartbeats 0 in
 theorem c48 : windowCertificate [(x46, y46, 268434913), (x47, y47, 33554161)] x48 y48 4193785 = true := by
   decide +kernel
@@ -4307,8 +4636,8 @@ theorem d48 (C : Ctx P m) : St P x48 y48 4193785 → False := by
   · exact d46 C
   · exact d47 C
 
-def x49 : List ℕ := [524287,131071,98047] ++ hL183
-def y49 : List ℕ := [819493,803497,786431,562943,528383,262111,252151,196583,76231] ++ hL378
+def x49 := [524287,131071,98047] ++ hL183
+def y49 := [819493,803497,786431,562943,528383,262111,252151,196583,76231] ++ hL378
 set_option maxHeartbeats 0 in
 theorem c49 : windowCertificate [(x48, y48, 4193785)] x49 y49 524287 = true := by
   decide +kernel
@@ -4319,8 +4648,8 @@ theorem d49 (C : Ctx P m) : St P x49 y49 524287 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d48 C
 
-def x50 : List ℕ := [98047] ++ hL183
-def y50 : List ℕ := [76231] ++ hL378
+def x50 := [98047] ++ hL183
+def y50 := [76231] ++ hL378
 set_option maxHeartbeats 0 in
 theorem c50 : windowCertificate [(x49, y49, 524287)] x50 y50 98047 = true := by
   decide +kernel
@@ -4331,8 +4660,8 @@ theorem d50 (C : Ctx P m) : St P x50 y50 98047 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d49 C
 
-def x51 : List ℕ := [131071] ++ hL183
-def y51 : List ℕ := [252151,238991,196583,98047,76231] ++ hL378
+def x51 := [131071] ++ hL183
+def y51 := [252151,238991,196583,98047,76231] ++ hL378
 set_option maxHeartbeats 0 in
 theorem c51 : windowCertificate [] x51 y51 131071 = true := by
   decide +kernel
@@ -4340,8 +4669,8 @@ theorem d51 (C : Ctx P m) : St P x51 y51 131071 → False := by
   apply ofCertificate C c51 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x52 : List ℕ := hL183
-def y52 : List ℕ := [98047,76231] ++ hL378
+def x52 := hL183
+def y52 := [98047,76231] ++ hL378
 set_option maxHeartbeats 0 in
 theorem c52 : windowCertificate [(x51, y51, 131071)] x52 y52 74737 = true := by
   decide +kernel
@@ -4352,8 +4681,8 @@ theorem d52 (C : Ctx P m) : St P x52 y52 74737 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d51 C
 
-def x53 : List ℕ := [25100287,131071,50221,25111,16381] ++ hL154
-def y53 : List ℕ := [40894151,33548287,27257983,20393983,13631383,10223537,7647743,7318271,5110871,4194271,3823871,1568767,955967,914783,786431,562943,524287,393143,238991,98047,76231,59747,57173,36767,29873,9343] ++ hL282
+def x53 := [25100287,131071,50221,25111,16381] ++ hL154
+def y53 := [40894151,33548287,27257983,20393983,13631383,10223537,7647743,7318271,5110871,4194271,3823871,1568767,955967,914783,786431,562943,524287,393143,238991,98047,76231,59747,57173,36767,29873,9343] ++ hL282
 set_option maxHeartbeats 0 in
 theorem c53 : windowCertificate [] x53 y53 50200573 = true := by
   decide +kernel
@@ -4361,8 +4690,8 @@ theorem d53 (C : Ctx P m) : St P x53 y53 50200573 → False := by
   apply ofCertificate C c53 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x54 : List ℕ := [131071,50221,25111,16381] ++ hL154
-def y54 : List ℕ := [20393983,13631383,10223537,7647743,7318271,5110871,4194271,3823871,1568767,955967,914783,786431,562943,524287,393143,238991,98047,76231,59747,57173,36767,29873,9343] ++ hL282
+def x54 := [131071,50221,25111,16381] ++ hL154
+def y54 := [20393983,13631383,10223537,7647743,7318271,5110871,4194271,3823871,1568767,955967,914783,786431,562943,524287,393143,238991,98047,76231,59747,57173,36767,29873,9343] ++ hL282
 set_option maxHeartbeats 0 in
 theorem c54 : windowCertificate [(x53, y53, 50200573)] x54 y54 16776961 = true := by
   decide +kernel
@@ -4373,8 +4702,8 @@ theorem d54 (C : Ctx P m) : St P x54 y54 16776961 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d53 C
 
-def x55 : List ℕ := [25111,16381] ++ hL154
-def y55 : List ℕ := [36767,29873,9343] ++ hL282
+def x55 := [25111,16381] ++ hL154
+def y55 := [36767,29873,9343] ++ hL282
 set_option maxHeartbeats 0 in
 theorem c55 : windowCertificate [(x54, y54, 16776961)] x55 y55 50221 = true := by
   decide +kernel
@@ -4385,8 +4714,8 @@ theorem d55 (C : Ctx P m) : St P x55 y55 50221 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d54 C
 
-def x56 : List ℕ := [16381] ++ hL154
-def y56 : List ℕ := [29873,28031,25111,9343] ++ hL282
+def x56 := [16381] ++ hL154
+def y56 := [29873,28031,25111,9343] ++ hL282
 set_option maxHeartbeats 0 in
 theorem c56 : windowCertificate [] x56 y56 16381 = true := by
   decide +kernel
@@ -4394,8 +4723,8 @@ theorem d56 (C : Ctx P m) : St P x56 y56 16381 → False := by
   apply ofCertificate C c56 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x57 : List ℕ := hL154
-def y57 : List ℕ := hL282
+def x57 := hL154
+def y57 := hL282
 set_option maxHeartbeats 0 in
 theorem c57 : windowCertificate [(x45, y45, 152461), (x50, y50, 98047), (x52, y52, 74737), (x55, y55, 50221), (x56, y56, 16381)] x57 y57 8191 = true := by
   decide +kernel
@@ -4410,8 +4739,8 @@ theorem d57 (C : Ctx P m) : St P x57 y57 8191 → False := by
   · exact d55 C
   · exact d56 C
 
-def x58 : List ℕ := [8191,1663] ++ hL125
-def y58 : List ℕ := [8807,6277,6143,5503,4127,3061,2063] ++ hL123
+def x58 := [8191,1663] ++ hL125
+def y58 := [8807,6277,6143,5503,4127,3061,2063] ++ hL123
 set_option maxHeartbeats 0 in
 theorem c58 : windowCertificate [] x58 y58 8191 = true := by
   decide +kernel
@@ -4419,8 +4748,8 @@ theorem d58 (C : Ctx P m) : St P x58 y58 8191 → False := by
   apply ofCertificate C c58 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x59 : List ℕ := [1663] ++ hL125
-def y59 : List ℕ := [4127,3061,2063] ++ hL123
+def x59 := [1663] ++ hL125
+def y59 := [4127,3061,2063] ++ hL123
 set_option maxHeartbeats 0 in
 theorem c59 : windowCertificate [(x58, y58, 8191)] x59 y59 3325 = true := by
   decide +kernel
@@ -4431,8 +4760,8 @@ theorem d59 (C : Ctx P m) : St P x59 y59 3325 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d58 C
 
-def x60 : List ℕ := [131071,121453,60727,8191,7591] ++ hL203
-def y60 : List ℕ := [262111,196583,132071,16381,12241,11743,8807] ++ hL235
+def x60 := [131071,121453,60727,8191,7591] ++ hL203
+def y60 := [262111,196583,132071,16381,12241,11743,8807] ++ hL235
 set_option maxHeartbeats 0 in
 theorem c60 : windowCertificate [] x60 y60 524281 = true := by
   decide +kernel
@@ -4440,8 +4769,8 @@ theorem d60 (C : Ctx P m) : St P x60 y60 524281 → False := by
   apply ofCertificate C c60 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x61 : List ℕ := [7591] ++ hL203
-def y61 : List ℕ := hL235
+def x61 := [7591] ++ hL203
+def y61 := hL235
 set_option maxHeartbeats 0 in
 theorem c61 : windowCertificate [(x60, y60, 524281)] x61 y61 7591 = true := by
   decide +kernel
@@ -4452,8 +4781,8 @@ theorem d61 (C : Ctx P m) : St P x61 y61 7591 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d60 C
 
-def x62 : List ℕ := [16381,11743] ++ hL222
-def y62 : List ℕ := [70457,30367,28031,12241] ++ hL268
+def x62 := [16381,11743] ++ hL222
+def y62 := [70457,30367,28031,12241] ++ hL268
 set_option maxHeartbeats 0 in
 theorem c62 : windowCertificate [] x62 y62 131041 = true := by
   decide +kernel
@@ -4461,8 +4790,8 @@ theorem d62 (C : Ctx P m) : St P x62 y62 131041 → False := by
   apply ofCertificate C c62 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x63 : List ℕ := [131071,97927,16381,12241] ++ hL222
-def y63 : List ℕ := [149503,132071,57251,38167,30367,28031,24481,11743] ++ hL268
+def x63 := [131071,97927,16381,12241] ++ hL222
+def y63 := [149503,132071,57251,38167,30367,28031,24481,11743] ++ hL268
 set_option maxHeartbeats 0 in
 theorem c63 : windowCertificate [] x63 y63 131071 = true := by
   decide +kernel
@@ -4470,8 +4799,8 @@ theorem d63 (C : Ctx P m) : St P x63 y63 131071 → False := by
   apply ofCertificate C c63 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x64 : List ℕ := [149503,131071,16381,12241] ++ hL222
-def y64 : List ℕ := [146891,132071,97927,57251,38167,30367,28031,24481,11743] ++ hL268
+def x64 := [149503,131071,16381,12241] ++ hL222
+def y64 := [146891,132071,97927,57251,38167,30367,28031,24481,11743] ++ hL268
 set_option maxHeartbeats 0 in
 theorem c64 : windowCertificate [] x64 y64 149503 = true := by
   decide +kernel
@@ -4479,8 +4808,8 @@ theorem d64 (C : Ctx P m) : St P x64 y64 149503 → False := by
   apply ofCertificate C c64 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x65 : List ℕ := [16381,12241] ++ hL222
-def y65 : List ℕ := [57251,38167,30367,28031,24481,11743] ++ hL268
+def x65 := [16381,12241] ++ hL222
+def y65 := [57251,38167,30367,28031,24481,11743] ++ hL268
 set_option maxHeartbeats 0 in
 theorem c65 : windowCertificate [(x63, y63, 131071), (x64, y64, 149503)] x65 y65 65521 = true := by
   decide +kernel
@@ -4492,8 +4821,8 @@ theorem d65 (C : Ctx P m) : St P x65 y65 65521 → False := by
   · exact d63 C
   · exact d64 C
 
-def x66 : List ℕ := [524287,131071,30367,24481,12241] ++ hL222
-def y66 : List ℕ := [786431,262111,196583,182201,132071,60733,28031,16381,11743] ++ hL268
+def x66 := [524287,131071,30367,24481,12241] ++ hL222
+def y66 := [786431,262111,196583,182201,132071,60733,28031,16381,11743] ++ hL268
 set_option maxHeartbeats 0 in
 theorem c66 : windowCertificate [] x66 y66 524287 = true := by
   decide +kernel
@@ -4501,8 +4830,8 @@ theorem d66 (C : Ctx P m) : St P x66 y66 524287 → False := by
   apply ofCertificate C c66 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x67 : List ℕ := [38167,24481,12241] ++ hL222
-def y67 : List ℕ := [30367,28031,16381,11743] ++ hL268
+def x67 := [38167,24481,12241] ++ hL222
+def y67 := [30367,28031,16381,11743] ++ hL268
 set_option maxHeartbeats 0 in
 theorem c67 : windowCertificate [] x67 y67 76333 = true := by
   decide +kernel
@@ -4510,8 +4839,8 @@ theorem d67 (C : Ctx P m) : St P x67 y67 76333 → False := by
   apply ofCertificate C c67 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x68 : List ℕ := [24481,12241] ++ hL222
-def y68 : List ℕ := [28031,16381,11743] ++ hL268
+def x68 := [24481,12241] ++ hL222
+def y68 := [28031,16381,11743] ++ hL268
 set_option maxHeartbeats 0 in
 theorem c68 : windowCertificate [(x66, y66, 524287), (x67, y67, 76333)] x68 y68 24481 = true := by
   decide +kernel
@@ -4523,8 +4852,8 @@ theorem d68 (C : Ctx P m) : St P x68 y68 24481 → False := by
   · exact d66 C
   · exact d67 C
 
-def x69 : List ℕ := [12241] ++ hL222
-def y69 : List ℕ := [28031,24481,16381,11743] ++ hL268
+def x69 := [12241] ++ hL222
+def y69 := [28031,24481,16381,11743] ++ hL268
 set_option maxHeartbeats 0 in
 theorem c69 : windowCertificate [] x69 y69 24481 = true := by
   decide +kernel
@@ -4532,8 +4861,8 @@ theorem d69 (C : Ctx P m) : St P x69 y69 24481 → False := by
   apply ofCertificate C c69 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x70 : List ℕ := hL222
-def y70 : List ℕ := hL259
+def x70 := hL222
+def y70 := hL259
 set_option maxHeartbeats 0 in
 theorem c70 : windowCertificate [(x62, y62, 131041), (x65, y65, 65521), (x68, y68, 24481), (x69, y69, 24481)] x70 y70 8191 = true := by
   decide +kernel
@@ -4547,8 +4876,8 @@ theorem d70 (C : Ctx P m) : St P x70 y70 8191 → False := by
   · exact d68 C
   · exact d69 C
 
-def x71 : List ℕ := [524287,391711,131071,12241,11743,9343] ++ hL203
-def y71 : List ℕ := [563663,146891,132071,97927,70457,24481,8807,8191] ++ hL248
+def x71 := [524287,391711,131071,12241,11743,9343] ++ hL203
+def y71 := [563663,146891,132071,97927,70457,24481,8807,8191] ++ hL248
 set_option maxHeartbeats 0 in
 theorem c71 : windowCertificate [] x71 y71 524287 = true := by
   decide +kernel
@@ -4556,8 +4885,8 @@ theorem d71 (C : Ctx P m) : St P x71 y71 524287 → False := by
   apply ofCertificate C c71 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x72 : List ℕ := [9343] ++ hL203
-def y72 : List ℕ := [8807,8191] ++ hL248
+def x72 := [9343] ++ hL203
+def y72 := [8807,8191] ++ hL248
 set_option maxHeartbeats 0 in
 theorem c72 : windowCertificate [(x71, y71, 524287)] x72 y72 9343 = true := by
   decide +kernel
@@ -4568,8 +4897,8 @@ theorem d72 (C : Ctx P m) : St P x72 y72 9343 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d71 C
 
-def x73 : List ℕ := [12241,11743,8191,6277] ++ hL180
-def y73 : List ℕ := [75323,70457,24481,16381,12553,8807] ++ hL247
+def x73 := [12241,11743,8191,6277] ++ hL180
+def y73 := [75323,70457,24481,16381,12553,8807] ++ hL247
 set_option maxHeartbeats 0 in
 theorem c73 : windowCertificate [] x73 y73 97921 = true := by
   decide +kernel
@@ -4577,8 +4906,8 @@ theorem d73 (C : Ctx P m) : St P x73 y73 97921 → False := by
   apply ofCertificate C c73 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x74 : List ℕ := [131071,97927,12553,12241,8191,6277] ++ hL180
-def y74 : List ℕ := [57251,38167,24481,16381,11743,8807] ++ hL247
+def x74 := [131071,97927,12553,12241,8191,6277] ++ hL180
+def y74 := [57251,38167,24481,16381,11743,8807] ++ hL247
 set_option maxHeartbeats 0 in
 theorem c74 : windowCertificate [] x74 y74 131071 = true := by
   decide +kernel
@@ -4586,8 +4915,8 @@ theorem d74 (C : Ctx P m) : St P x74 y74 131071 → False := by
   apply ofCertificate C c74 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x75 : List ℕ := [131071,12553,12241,8191,6277] ++ hL180
-def y75 : List ℕ := [146891,97927,57251,38167,24481,16381,11743,8807] ++ hL247
+def x75 := [131071,12553,12241,8191,6277] ++ hL180
+def y75 := [146891,97927,57251,38167,24481,16381,11743,8807] ++ hL247
 set_option maxHeartbeats 0 in
 theorem c75 : windowCertificate [] x75 y75 131071 = true := by
   decide +kernel
@@ -4595,8 +4924,8 @@ theorem d75 (C : Ctx P m) : St P x75 y75 131071 → False := by
   apply ofCertificate C c75 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x76 : List ℕ := [12241,8191,6277] ++ hL180
-def y76 : List ℕ := [11743,8807] ++ hL247
+def x76 := [12241,8191,6277] ++ hL180
+def y76 := [11743,8807] ++ hL247
 set_option maxHeartbeats 0 in
 theorem c76 : windowCertificate [(x74, y74, 131071), (x75, y75, 131071)] x76 y76 12241 = true := by
   decide +kernel
@@ -4608,8 +4937,8 @@ theorem d76 (C : Ctx P m) : St P x76 y76 12241 → False := by
   · exact d74 C
   · exact d75 C
 
-def x77 : List ℕ := [8191,6277] ++ hL180
-def y77 : List ℕ := [8807] ++ hL247
+def x77 := [8191,6277] ++ hL180
+def y77 := [8807] ++ hL247
 set_option maxHeartbeats 0 in
 theorem c77 : windowCertificate [(x73, y73, 97921), (x76, y76, 12241)] x77 y77 8191 = true := by
   decide +kernel
@@ -4621,8 +4950,8 @@ theorem d77 (C : Ctx P m) : St P x77 y77 8191 → False := by
   · exact d73 C
   · exact d76 C
 
-def x78 : List ℕ := [60727,12241,11743,8191,7591] ++ hL180
-def y78 : List ℕ := [70457,66047,33023,24481,16381,8807] ++ hL258
+def x78 := [60727,12241,11743,8191,7591] ++ hL180
+def y78 := [70457,66047,33023,24481,16381,8807] ++ hL258
 set_option maxHeartbeats 0 in
 theorem c78 : windowCertificate [] x78 y78 60727 = true := by
   decide +kernel
@@ -4630,8 +4959,8 @@ theorem d78 (C : Ctx P m) : St P x78 y78 60727 → False := by
   apply ofCertificate C c78 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x79 : List ℕ := [12241,11743,8191,7591] ++ hL180
-def y79 : List ℕ := [16381,8807] ++ hL258
+def x79 := [12241,11743,8191,7591] ++ hL180
+def y79 := [16381,8807] ++ hL258
 set_option maxHeartbeats 0 in
 theorem c79 : windowCertificate [(x78, y78, 60727)] x79 y79 24481 = true := by
   decide +kernel
@@ -4642,8 +4971,8 @@ theorem d79 (C : Ctx P m) : St P x79 y79 24481 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d78 C
 
-def x80 : List ℕ := [7591] ++ hL180
-def y80 : List ℕ := hL258
+def x80 := [7591] ++ hL180
+def y80 := hL258
 set_option maxHeartbeats 0 in
 theorem c80 : windowCertificate [(x79, y79, 24481)] x80 y80 7591 = true := by
   decide +kernel
@@ -4654,8 +4983,8 @@ theorem d80 (C : Ctx P m) : St P x80 y80 7591 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d79 C
 
-def x81 : List ℕ := [16777183,16158367,6267367,4194271,783421,524287,391711,131071,16381,12241,11743,9343,8191] ++ hL180
-def y81 : List ℕ := [12855967,8454143,6868991,5110871,4820987,4579327,4226297,3587711,3145721,1048573,896927,858623,803497,786431,563663,528383,393143,146891,97927,71551,70457,66047,33023,24481,8807,7591] ++ hL258
+def x81 := [16777183,16158367,6267367,4194271,783421,524287,391711,131071,16381,12241,11743,9343,8191] ++ hL180
+def y81 := [12855967,8454143,6868991,5110871,4820987,4579327,4226297,3587711,3145721,1048573,896927,858623,803497,786431,563663,528383,393143,146891,97927,71551,70457,66047,33023,24481,8807,7591] ++ hL258
 set_option maxHeartbeats 0 in
 theorem c81 : windowCertificate [] x81 y81 16777183 = true := by
   decide +kernel
@@ -4663,8 +4992,8 @@ theorem d81 (C : Ctx P m) : St P x81 y81 16777183 → False := by
   apply ofCertificate C c81 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x82 : List ℕ := [6267367,4194271,783421,524287,391711,131071,16381,12241,11743,9343,8191] ++ hL180
-def y82 : List ℕ := [12855967,8454143,6868991,5110871,4820987,4579327,4226297,3587711,3145721,1048573,896927,858623,803497,786431,563663,528383,393143,146891,97927,71551,70457,66047,33023,24481,8807,7591] ++ hL258
+def x82 := [6267367,4194271,783421,524287,391711,131071,16381,12241,11743,9343,8191] ++ hL180
+def y82 := [12855967,8454143,6868991,5110871,4820987,4579327,4226297,3587711,3145721,1048573,896927,858623,803497,786431,563663,528383,393143,146891,97927,71551,70457,66047,33023,24481,8807,7591] ++ hL258
 set_option maxHeartbeats 0 in
 theorem c82 : windowCertificate [(x81, y81, 16777183)] x82 y82 12534733 = true := by
   decide +kernel
@@ -4675,8 +5004,8 @@ theorem d82 (C : Ctx P m) : St P x82 y82 12534733 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d81 C
 
-def x83 : List ℕ := [4194271,783421,524287,391711,131071,16381,12241,11743,9343,8191] ++ hL180
-def y83 : List ℕ := [5110871,4820987,4579327,4226297,3587711,3145721,1048573,896927,858623,803497,786431,563663,528383,393143,146891,97927,71551,70457,66047,33023,24481,8807,7591] ++ hL258
+def x83 := [4194271,783421,524287,391711,131071,16381,12241,11743,9343,8191] ++ hL180
+def y83 := [5110871,4820987,4579327,4226297,3587711,3145721,1048573,896927,858623,803497,786431,563663,528383,393143,146891,97927,71551,70457,66047,33023,24481,8807,7591] ++ hL258
 set_option maxHeartbeats 0 in
 theorem c83 : windowCertificate [(x82, y82, 12534733)] x83 y83 4194271 = true := by
   decide +kernel
@@ -4687,8 +5016,8 @@ theorem d83 (C : Ctx P m) : St P x83 y83 4194271 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d82 C
 
-def x84 : List ℕ := [524287,391711,131071,16381,12241,11743,9343,8191] ++ hL180
-def y84 : List ℕ := [563663,528383,393143,146891,97927,71551,70457,66047,33023,24481,8807,7591] ++ hL258
+def x84 := [524287,391711,131071,16381,12241,11743,9343,8191] ++ hL180
+def y84 := [563663,528383,393143,146891,97927,71551,70457,66047,33023,24481,8807,7591] ++ hL258
 set_option maxHeartbeats 0 in
 theorem c84 : windowCertificate [(x83, y83, 4194271)] x84 y84 524287 = true := by
   decide +kernel
@@ -4699,8 +5028,8 @@ theorem d84 (C : Ctx P m) : St P x84 y84 524287 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d83 C
 
-def x85 : List ℕ := [16381,12241,11743,9343,8191] ++ hL180
-def y85 : List ℕ := [71551,70457,66047,33023,24481,8807,7591] ++ hL258
+def x85 := [16381,12241,11743,9343,8191] ++ hL180
+def y85 := [71551,70457,66047,33023,24481,8807,7591] ++ hL258
 set_option maxHeartbeats 0 in
 theorem c85 : windowCertificate [(x84, y84, 524287)] x85 y85 65521 = true := by
   decide +kernel
@@ -4711,8 +5040,8 @@ theorem d85 (C : Ctx P m) : St P x85 y85 65521 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d84 C
 
-def x86 : List ℕ := [9343,8191] ++ hL180
-def y86 : List ℕ := [8807,7591] ++ hL258
+def x86 := [9343,8191] ++ hL180
+def y86 := [8807,7591] ++ hL258
 set_option maxHeartbeats 0 in
 theorem c86 : windowCertificate [(x85, y85, 65521)] x86 y86 9343 = true := by
   decide +kernel
@@ -4723,8 +5052,8 @@ theorem d86 (C : Ctx P m) : St P x86 y86 9343 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d85 C
 
-def x87 : List ℕ := [8191] ++ hL180
-def y87 : List ℕ := [9343,8807,7591] ++ hL258
+def x87 := [8191] ++ hL180
+def y87 := [9343,8807,7591] ++ hL258
 set_option maxHeartbeats 0 in
 theorem c87 : windowCertificate [] x87 y87 8191 = true := by
   decide +kernel
@@ -4732,8 +5061,8 @@ theorem d87 (C : Ctx P m) : St P x87 y87 8191 → False := by
   apply ofCertificate C c87 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x88 : List ℕ := hL150
-def y88 : List ℕ := hL201
+def x88 := hL150
+def y88 := hL201
 set_option maxHeartbeats 0 in
 theorem c88 : windowCertificate [(x61, y61, 7591), (x70, y70, 8191), (x72, y72, 9343), (x77, y77, 8191), (x80, y80, 7591), (x86, y86, 9343), (x87, y87, 8191)] x88 y88 3061 = true := by
   decide +kernel
@@ -4750,8 +5079,8 @@ theorem d88 (C : Ctx P m) : St P x88 y88 3061 → False := by
   · exact d86 C
   · exact d87 C
 
-def x89 : List ℕ := hL93
-def y89 : List ℕ := hL123
+def x89 := hL93
+def y89 := hL123
 set_option maxHeartbeats 0 in
 theorem c89 : windowCertificate [(x59, y59, 3325), (x88, y88, 3061)] x89 y89 1529 = true := by
   decide +kernel
@@ -4763,8 +5092,8 @@ theorem d89 (C : Ctx P m) : St P x89 y89 1529 → False := by
   · exact d59 C
   · exact d88 C
 
-def x90 : List ℕ := hL93
-def y90 : List ℕ := hL61
+def x90 := hL93
+def y90 := hL61
 set_option maxHeartbeats 0 in
 theorem c90 : windowCertificate [(x44, y44, 1048573), (x57, y57, 8191), (x89, y89, 1529)] x90 y90 383 = true := by
   decide +kernel
@@ -4777,8 +5106,8 @@ theorem d90 (C : Ctx P m) : St P x90 y90 383 → False := by
   · exact d57 C
   · exact d89 C
 
-def x91 : List ℕ := hL53
-def y91 : List ℕ := hL44
+def x91 := hL53
+def y91 := hL44
 set_option maxHeartbeats 0 in
 theorem c91 : windowCertificate [(x90, y90, 383)] x91 y91 289 = true := by
   decide +kernel
@@ -4789,8 +5118,8 @@ theorem d91 (C : Ctx P m) : St P x91 y91 289 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d90 C
 
-def x92 : List ℕ := [3181] ++ hL90
-def y92 : List ℕ := [195071,156971,131071,79103,76343,73727,48767,39551,29663,26423,26161,25447,18287,14831,13183,11743,9887,8807,8191,6361,6143,4943] ++ hL255
+def x92 := [3181] ++ hL90
+def y92 := [195071,156971,131071,79103,76343,73727,48767,39551,29663,26423,26161,25447,18287,14831,13183,11743,9887,8807,8191,6361,6143,4943] ++ hL255
 set_option maxHeartbeats 0 in
 theorem c92 : windowCertificate [] x92 y92 203521 = true := by
   decide +kernel
@@ -4798,8 +5127,8 @@ theorem d92 (C : Ctx P m) : St P x92 y92 203521 → False := by
   apply ofCertificate C c92 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x93 : List ℕ := [3181] ++ hL90
-def y93 : List ℕ := [79103,76343,73727,48767,39551,29663,26423,26161,25447,18287,14831,13183,11743,9887,8807,8191,6361,6143,4943] ++ hL255
+def x93 := [3181] ++ hL90
+def y93 := [79103,76343,73727,48767,39551,29663,26423,26161,25447,18287,14831,13183,11743,9887,8807,8191,6361,6143,4943] ++ hL255
 set_option maxHeartbeats 0 in
 theorem c93 : windowCertificate [(x92, y92, 203521)] x93 y93 101761 = true := by
   decide +kernel
@@ -4810,8 +5139,8 @@ theorem d93 (C : Ctx P m) : St P x93 y93 101761 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d92 C
 
-def x94 : List ℕ := [4127] ++ hL90
-def y94 : List ℕ := [11743,9887,9397,8807,8191,7621,7103,6143,4943] ++ hL264
+def x94 := [4127] ++ hL90
+def y94 := [11743,9887,9397,8807,8191,7621,7103,6143,4943] ++ hL264
 set_option maxHeartbeats 0 in
 theorem c94 : windowCertificate [] x94 y94 8253 = true := by
   decide +kernel
@@ -4819,8 +5148,8 @@ theorem d94 (C : Ctx P m) : St P x94 y94 8253 → False := by
   apply ofCertificate C c94 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x95 : List ℕ := [4943] ++ hL90
-def y95 : List ℕ := [8807,8191,7103,6143,5503] ++ hL273
+def x95 := [4943] ++ hL90
+def y95 := [8807,8191,7103,6143,5503] ++ hL273
 set_option maxHeartbeats 0 in
 theorem c95 : windowCertificate [] x95 y95 4943 = true := by
   decide +kernel
@@ -4828,8 +5157,8 @@ theorem d95 (C : Ctx P m) : St P x95 y95 4943 → False := by
   apply ofCertificate C c95 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x96 : List ℕ := [243871,7621] ++ hL129
-def y96 : List ℕ := [294911,195071,137177,132071,131071,99053,73727,48767,26423,18287,15241,11743,8807,8191] ++ hL297
+def x96 := [243871,7621] ++ hL129
+def y96 := [294911,195071,137177,132071,131071,99053,73727,48767,26423,18287,15241,11743,8807,8191] ++ hL297
 set_option maxHeartbeats 0 in
 theorem c96 : windowCertificate [] x96 y96 243871 = true := by
   decide +kernel
@@ -4837,8 +5166,8 @@ theorem d96 (C : Ctx P m) : St P x96 y96 243871 → False := by
   apply ofCertificate C c96 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x97 : List ℕ := [7621] ++ hL129
-def y97 : List ℕ := [99053,73727,48767,26423,18287,15241,11743,8807,8191] ++ hL297
+def x97 := [7621] ++ hL129
+def y97 := [99053,73727,48767,26423,18287,15241,11743,8807,8191] ++ hL297
 set_option maxHeartbeats 0 in
 theorem c97 : windowCertificate [(x96, y96, 243871)] x97 y97 121921 = true := by
   decide +kernel
@@ -4849,8 +5178,8 @@ theorem d97 (C : Ctx P m) : St P x97 y97 121921 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d96 C
 
-def x98 : List ℕ := [79103] ++ hL155
-def y98 : List ℕ := [372871,262111,196583,195071,162947,132071,131071,108631] ++ hL470
+def x98 := [79103] ++ hL155
+def y98 := [372871,262111,196583,195071,162947,132071,131071,108631] ++ hL470
 set_option maxHeartbeats 0 in
 theorem c98 : windowCertificate [] x98 y98 316409 = true := by
   decide +kernel
@@ -4858,8 +5187,8 @@ theorem d98 (C : Ctx P m) : St P x98 y98 316409 → False := by
   apply ofCertificate C c98 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x99 : List ℕ := [91463] ++ hL155
-def y99 : List ℕ := [262111,196583,195071,132071,131071] ++ hL474
+def x99 := [91463] ++ hL155
+def y99 := [262111,196583,195071,132071,131071] ++ hL474
 set_option maxHeartbeats 0 in
 theorem c99 : windowCertificate [] x99 y99 365849 = true := by
   decide +kernel
@@ -4867,8 +5196,8 @@ theorem d99 (C : Ctx P m) : St P x99 y99 365849 → False := by
   apply ofCertificate C c99 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x100 : List ℕ := [1048447,131071,108631] ++ hL155
-def y100 : List ℕ := [2096893,1397761,786431,780287,589751,524287,294911,262111,210943,196583,195071,156971,132071] ++ hL478
+def x100 := [1048447,131071,108631] ++ hL155
+def y100 := [2096893,1397761,786431,780287,589751,524287,294911,262111,210943,196583,195071,156971,132071] ++ hL478
 set_option maxHeartbeats 0 in
 theorem c100 : windowCertificate [] x100 y100 4193785 = true := by
   decide +kernel
@@ -4876,8 +5205,8 @@ theorem d100 (C : Ctx P m) : St P x100 y100 4193785 → False := by
   apply ofCertificate C c100 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x101 : List ℕ := [524287,210943,108631] ++ hL155
-def y101 : List ℕ := [786431,780287,589751,294911,262111,196583,195071,156971,132071,131071] ++ hL478
+def x101 := [524287,210943,108631] ++ hL155
+def y101 := [786431,780287,589751,294911,262111,196583,195071,156971,132071,131071] ++ hL478
 set_option maxHeartbeats 0 in
 theorem c101 : windowCertificate [] x101 y101 524287 = true := by
   decide +kernel
@@ -4885,8 +5214,8 @@ theorem d101 (C : Ctx P m) : St P x101 y101 524287 → False := by
   apply ofCertificate C c101 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x102 : List ℕ := [262111,108631] ++ hL155
-def y102 : List ℕ := [294911,210943,196583,195071,156971,132071,131071] ++ hL478
+def x102 := [262111,108631] ++ hL155
+def y102 := [294911,210943,196583,195071,156971,132071,131071] ++ hL478
 set_option maxHeartbeats 0 in
 theorem c102 : windowCertificate [] x102 y102 524221 = true := by
   decide +kernel
@@ -4894,8 +5223,8 @@ theorem d102 (C : Ctx P m) : St P x102 y102 524221 → False := by
   apply ofCertificate C c102 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x103 : List ℕ := [108631] ++ hL155
-def y103 : List ℕ := [196583,195071,156971,132071,131071] ++ hL478
+def x103 := [108631] ++ hL155
+def y103 := [196583,195071,156971,132071,131071] ++ hL478
 set_option maxHeartbeats 0 in
 theorem c103 : windowCertificate [(x101, y101, 524287), (x102, y102, 524221)] x103 y103 108631 = true := by
   decide +kernel
@@ -4907,8 +5236,8 @@ theorem d103 (C : Ctx P m) : St P x103 y103 108631 → False := by
   · exact d101 C
   · exact d102 C
 
-def x104 : List ℕ := [108631] ++ hL155
-def y104 : List ℕ := [156971,132071,131071] ++ hL478
+def x104 := [108631] ++ hL155
+def y104 := [156971,132071,131071] ++ hL478
 set_option maxHeartbeats 0 in
 theorem c104 : windowCertificate [(x103, y103, 108631)] x104 y104 108631 = true := by
   decide +kernel
@@ -4919,8 +5248,8 @@ theorem d104 (C : Ctx P m) : St P x104 y104 108631 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d103 C
 
-def x105 : List ℕ := [108631] ++ hL155
-def y105 : List ℕ := hL478
+def x105 := [108631] ++ hL155
+def y105 := hL478
 set_option maxHeartbeats 0 in
 theorem c105 : windowCertificate [(x100, y100, 4193785), (x104, y104, 108631)] x105 y105 108631 = true := by
   decide +kernel
@@ -4932,8 +5261,8 @@ theorem d105 (C : Ctx P m) : St P x105 y105 108631 → False := by
   · exact d100 C
   · exact d104 C
 
-def x106 : List ℕ := [4194271,524287,131071,121951] ++ hL155
-def y106 : List ℕ := [4681727,3382271,3145721,2926823,2195117,1397761,1048573,1048447,845567,786431,780287,589751,372871,294911,262111,196583,195071,132071] ++ hL480
+def x106 := [4194271,524287,131071,121951] ++ hL155
+def y106 := [4681727,3382271,3145721,2926823,2195117,1397761,1048573,1048447,845567,786431,780287,589751,372871,294911,262111,196583,195071,132071] ++ hL480
 set_option maxHeartbeats 0 in
 theorem c106 : windowCertificate [] x106 y106 4194271 = true := by
   decide +kernel
@@ -4941,8 +5270,8 @@ theorem d106 (C : Ctx P m) : St P x106 y106 4194271 → False := by
   apply ofCertificate C c106 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x107 : List ℕ := [2096893,1397761,1048447,131071,121951] ++ hL155
-def y107 : List ℕ := [3382271,2926823,2795521,2195117,845567,786431,780287,589751,524287,372871,294911,262111,196583,195071,132071] ++ hL480
+def x107 := [2096893,1397761,1048447,131071,121951] ++ hL155
+def y107 := [3382271,2926823,2795521,2195117,845567,786431,780287,589751,524287,372871,294911,262111,196583,195071,132071] ++ hL480
 set_option maxHeartbeats 0 in
 theorem c107 : windowCertificate [] x107 y107 4193785 = true := by
   decide +kernel
@@ -4950,8 +5279,8 @@ theorem d107 (C : Ctx P m) : St P x107 y107 4193785 → False := by
   apply ofCertificate C c107 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x108 : List ℕ := [131071,121951] ++ hL155
-def y108 : List ℕ := [845567,786431,780287,589751,524287,372871,294911,262111,196583,195071,132071] ++ hL480
+def x108 := [131071,121951] ++ hL155
+def y108 := [845567,786431,780287,589751,524287,372871,294911,262111,196583,195071,132071] ++ hL480
 set_option maxHeartbeats 0 in
 theorem c108 : windowCertificate [(x107, y107, 4193785)] x108 y108 524281 = true := by
   decide +kernel
@@ -4962,8 +5291,8 @@ theorem d108 (C : Ctx P m) : St P x108 y108 524281 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d107 C
 
-def x109 : List ℕ := [131071,121951] ++ hL155
-def y109 : List ℕ := [372871,294911,262111,196583,195071,132071] ++ hL480
+def x109 := [131071,121951] ++ hL155
+def y109 := [372871,294911,262111,196583,195071,132071] ++ hL480
 set_option maxHeartbeats 0 in
 theorem c109 : windowCertificate [(x106, y106, 4194271), (x108, y108, 524281)] x109 y109 524281 = true := by
   decide +kernel
@@ -4975,8 +5304,8 @@ theorem d109 (C : Ctx P m) : St P x109 y109 524281 → False := by
   · exact d106 C
   · exact d108 C
 
-def x110 : List ℕ := [262111,121951] ++ hL155
-def y110 : List ℕ := [372871,294911,196583,195071,132071,131071] ++ hL480
+def x110 := [262111,121951] ++ hL155
+def y110 := [372871,294911,196583,195071,132071,131071] ++ hL480
 set_option maxHeartbeats 0 in
 theorem c110 : windowCertificate [] x110 y110 524221 = true := by
   decide +kernel
@@ -4984,8 +5313,8 @@ theorem d110 (C : Ctx P m) : St P x110 y110 524221 → False := by
   apply ofCertificate C c110 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x111 : List ℕ := [121951] ++ hL155
-def y111 : List ℕ := [196583,195071,132071,131071] ++ hL480
+def x111 := [121951] ++ hL155
+def y111 := [196583,195071,132071,131071] ++ hL480
 set_option maxHeartbeats 0 in
 theorem c111 : windowCertificate [(x110, y110, 524221)] x111 y111 243901 = true := by
   decide +kernel
@@ -4996,8 +5325,8 @@ theorem d111 (C : Ctx P m) : St P x111 y111 243901 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d110 C
 
-def x112 : List ℕ := [67108351,53995063,6749383,1048573,524287,132071] ++ hL193
-def y112 : List ℕ := [232783871,153976831,143182847,115482623,58639523,57741311,49938431,41388791,36077567,33292033,14435327,6291437,4194271,2797273,2607167,1209631,1048447,907223,786431,780287,731711,451103,372871,262111,210943,196583,195071,182927,162947,156971] ++ hL482
+def x112 := [67108351,53995063,6749383,1048573,524287,132071] ++ hL193
+def y112 := [232783871,153976831,143182847,115482623,58639523,57741311,49938431,41388791,36077567,33292033,14435327,6291437,4194271,2797273,2607167,1209631,1048447,907223,786431,780287,731711,451103,372871,262111,210943,196583,195071,182927,162947,156971] ++ hL482
 set_option maxHeartbeats 0 in
 theorem c112 : windowCertificate [] x112 y112 268433401 = true := by
   decide +kernel
@@ -5005,8 +5334,8 @@ theorem d112 (C : Ctx P m) : St P x112 y112 268433401 → False := by
   apply ofCertificate C c112 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x113 : List ℕ := [1209631,524287,132071] ++ hL193
-def y113 : List ℕ := [3145721,1048573,1048447,907223,786431,780287,731711,451103,372871,262111,210943,196583,195071,182927,162947,156971] ++ hL482
+def x113 := [1209631,524287,132071] ++ hL193
+def y113 := [3145721,1048573,1048447,907223,786431,780287,731711,451103,372871,262111,210943,196583,195071,182927,162947,156971] ++ hL482
 set_option maxHeartbeats 0 in
 theorem c113 : windowCertificate [] x113 y113 2419261 = true := by
   decide +kernel
@@ -5014,8 +5343,8 @@ theorem d113 (C : Ctx P m) : St P x113 y113 2419261 → False := by
   apply ofCertificate C c113 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x114 : List ℕ := [524287,132071] ++ hL193
-def y114 : List ℕ := [907223,786431,780287,731711,451103,372871,262111,210943,196583,195071,182927,162947,156971] ++ hL482
+def x114 := [524287,132071] ++ hL193
+def y114 := [907223,786431,780287,731711,451103,372871,262111,210943,196583,195071,182927,162947,156971] ++ hL482
 set_option maxHeartbeats 0 in
 theorem c114 : windowCertificate [(x112, y112, 268433401), (x113, y113, 2419261)] x114 y114 524287 = true := by
   decide +kernel
@@ -5027,8 +5356,8 @@ theorem d114 (C : Ctx P m) : St P x114 y114 524287 → False := by
   · exact d112 C
   · exact d113 C
 
-def x115 : List ℕ := [156971] ++ hL193
-def y115 : List ℕ := [196583,162947] ++ hL484
+def x115 := [156971] ++ hL193
+def y115 := [196583,162947] ++ hL484
 set_option maxHeartbeats 0 in
 theorem c115 : windowCertificate [] x115 y115 156971 = true := by
   decide +kernel
@@ -5036,8 +5365,8 @@ theorem d115 (C : Ctx P m) : St P x115 y115 156971 → False := by
   apply ofCertificate C c115 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x116 : List ℕ := [1048447,524287,162947] ++ hL193
-def y116 : List ℕ := [977681,786431,780287,262111,210943,196583,195071] ++ hL486
+def x116 := [1048447,524287,162947] ++ hL193
+def y116 := [977681,786431,780287,262111,210943,196583,195071] ++ hL486
 set_option maxHeartbeats 0 in
 theorem c116 : windowCertificate [] x116 y116 1048447 = true := by
   decide +kernel
@@ -5045,8 +5374,8 @@ theorem d116 (C : Ctx P m) : St P x116 y116 1048447 → False := by
   apply ofCertificate C c116 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x117 : List ℕ := [182927] ++ hL193
-def y117 : List ℕ := [262111,196583,195071] ++ hL488
+def x117 := [182927] ++ hL193
+def y117 := [262111,196583,195071] ++ hL488
 set_option maxHeartbeats 0 in
 theorem c117 : windowCertificate [] x117 y117 365853 = true := by
   decide +kernel
@@ -5054,8 +5383,8 @@ theorem d117 (C : Ctx P m) : St P x117 y117 365853 → False := by
   apply ofCertificate C c117 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x118 : List ℕ := [524287,407221,195071] ++ hL193
-def y118 : List ℕ := [907223,786431,262111,210943,196583] ++ hL490
+def x118 := [524287,407221,195071] ++ hL193
+def y118 := [907223,786431,262111,210943,196583] ++ hL490
 set_option maxHeartbeats 0 in
 theorem c118 : windowCertificate [] x118 y118 524287 = true := by
   decide +kernel
@@ -5063,8 +5392,8 @@ theorem d118 (C : Ctx P m) : St P x118 y118 524287 → False := by
   apply ofCertificate C c118 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x119 : List ℕ := [4194271,2096893,1209631,1048573,1048447,524287,195071] ++ hL193
-def y119 : List ℕ := [6291437,4886663,907223,786431,731711,407221,262111,210943,196583] ++ hL490
+def x119 := [4194271,2096893,1209631,1048573,1048447,524287,195071] ++ hL193
+def y119 := [6291437,4886663,907223,786431,731711,407221,262111,210943,196583] ++ hL490
 set_option maxHeartbeats 0 in
 theorem c119 : windowCertificate [] x119 y119 8388541 = true := by
   decide +kernel
@@ -5072,8 +5401,8 @@ theorem d119 (C : Ctx P m) : St P x119 y119 8388541 → False := by
   apply ofCertificate C c119 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x120 : List ℕ := [195071] ++ hL193
-def y120 : List ℕ := [407221,262111,210943,196583] ++ hL490
+def x120 := [195071] ++ hL193
+def y120 := [407221,262111,210943,196583] ++ hL490
 set_option maxHeartbeats 0 in
 theorem c120 : windowCertificate [(x119, y119, 8388541)] x120 y120 390141 = true := by
   decide +kernel
@@ -5084,8 +5413,8 @@ theorem d120 (C : Ctx P m) : St P x120 y120 390141 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d119 C
 
-def x121 : List ℕ := [1209631,524287,407221,196583] ++ hL193
-def y121 : List ℕ := [1048573,907223,786431,780287,372871,210943] ++ hL491
+def x121 := [1209631,524287,407221,196583] ++ hL193
+def y121 := [1048573,907223,786431,780287,372871,210943] ++ hL491
 set_option maxHeartbeats 0 in
 theorem c121 : windowCertificate [] x121 y121 2419261 = true := by
   decide +kernel
@@ -5093,8 +5422,8 @@ theorem d121 (C : Ctx P m) : St P x121 y121 2419261 → False := by
   apply ofCertificate C c121 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x122 : List ℕ := [33554167,5591041,4194271,3145327,2795521,1397761,1209631,1048573,524287,196583] ++ hL193
-def y122 : List ℕ := [232783871,201325001,67092491,38708191,29031143,9677047,6291437,907223,786431,780287,731711,451103,407221,372871,210943] ++ hL491
+def x122 := [33554167,5591041,4194271,3145327,2795521,1397761,1209631,1048573,524287,196583] ++ hL193
+def y122 := [232783871,201325001,67092491,38708191,29031143,9677047,6291437,907223,786431,780287,731711,451103,407221,372871,210943] ++ hL491
 set_option maxHeartbeats 0 in
 theorem c122 : windowCertificate [] x122 y122 268433329 = true := by
   decide +kernel
@@ -5102,8 +5431,8 @@ theorem d122 (C : Ctx P m) : St P x122 y122 268433329 → False := by
   apply ofCertificate C c122 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x123 : List ℕ := [1048573,524287,196583] ++ hL193
-def y123 : List ℕ := [907223,786431,780287,731711,451103,407221,372871,210943] ++ hL491
+def x123 := [1048573,524287,196583] ++ hL193
+def y123 := [907223,786431,780287,731711,451103,407221,372871,210943] ++ hL491
 set_option maxHeartbeats 0 in
 theorem c123 : windowCertificate [(x122, y122, 268433329)] x123 y123 1048573 = true := by
   decide +kernel
@@ -5114,8 +5443,8 @@ theorem d123 (C : Ctx P m) : St P x123 y123 1048573 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d122 C
 
-def x124 : List ℕ := [196583] ++ hL193
-def y124 : List ℕ := [210943] ++ hL491
+def x124 := [196583] ++ hL193
+def y124 := [210943] ++ hL491
 set_option maxHeartbeats 0 in
 theorem c124 : windowCertificate [(x121, y121, 2419261), (x123, y123, 1048573)] x124 y124 196583 = true := by
   decide +kernel
@@ -5127,8 +5456,8 @@ theorem d124 (C : Ctx P m) : St P x124 y124 196583 → False := by
   · exact d121 C
   · exact d123 C
 
-def x125 : List ℕ := [19396213,16777183,524287,262111] ++ hL210
-def y125 : List ℕ := [30375791,26846783,18874367,15643007,14435327,13423391,8386571,4886663,4717997,4681727,4194271,3382271,3145721,2607167,1397761,1353311,1265657,1048573,845567,786431,780287,681983,524221,451103,407221,372871,294911] ++ hL492
+def x125 := [19396213,16777183,524287,262111] ++ hL210
+def y125 := [30375791,26846783,18874367,15643007,14435327,13423391,8386571,4886663,4717997,4681727,4194271,3382271,3145721,2607167,1397761,1353311,1265657,1048573,845567,786431,780287,681983,524221,451103,407221,372871,294911] ++ hL492
 set_option maxHeartbeats 0 in
 theorem c125 : windowCertificate [] x125 y125 19396213 = true := by
   decide +kernel
@@ -5136,8 +5465,8 @@ theorem d125 (C : Ctx P m) : St P x125 y125 19396213 → False := by
   apply ofCertificate C c125 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x126 : List ℕ := [16777183,524287,262111] ++ hL210
-def y126 : List ℕ := [33292033,30375791,26846783,19396213,18874367,15643007,14435327,13423391,8386571,4886663,4717997,4681727,4194271,3382271,3145721,2607167,1397761,1353311,1265657,1048573,845567,786431,780287,681983,524221,451103,407221,372871,294911] ++ hL492
+def x126 := [16777183,524287,262111] ++ hL210
+def y126 := [33292033,30375791,26846783,19396213,18874367,15643007,14435327,13423391,8386571,4886663,4717997,4681727,4194271,3382271,3145721,2607167,1397761,1353311,1265657,1048573,845567,786431,780287,681983,524221,451103,407221,372871,294911] ++ hL492
 set_option maxHeartbeats 0 in
 theorem c126 : windowCertificate [] x126 y126 16777183 = true := by
   decide +kernel
@@ -5145,8 +5474,8 @@ theorem d126 (C : Ctx P m) : St P x126 y126 16777183 → False := by
   apply ofCertificate C c126 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x127 : List ℕ := [524287,262111] ++ hL210
-def y127 : List ℕ := [15643007,14435327,13423391,8386571,4886663,4717997,4681727,4194271,3382271,3145721,2607167,1397761,1353311,1265657,1048573,845567,786431,780287,681983,524221,451103,407221,372871,294911] ++ hL492
+def x127 := [524287,262111] ++ hL210
+def y127 := [15643007,14435327,13423391,8386571,4886663,4717997,4681727,4194271,3382271,3145721,2607167,1397761,1353311,1265657,1048573,845567,786431,780287,681983,524221,451103,407221,372871,294911] ++ hL492
 set_option maxHeartbeats 0 in
 theorem c127 : windowCertificate [(x125, y125, 19396213), (x126, y126, 16777183)] x127 y127 16777153 = true := by
   decide +kernel
@@ -5158,8 +5487,8 @@ theorem d127 (C : Ctx P m) : St P x127 y127 16777153 → False := by
   · exact d125 C
   · exact d126 C
 
-def x128 : List ℕ := [262111] ++ hL210
-def y128 : List ℕ := [780287,681983,524287,524221,451103,407221,372871,294911] ++ hL492
+def x128 := [262111] ++ hL210
+def y128 := [780287,681983,524287,524221,451103,407221,372871,294911] ++ hL492
 set_option maxHeartbeats 0 in
 theorem c128 : windowCertificate [] x128 y128 524221 = true := by
   decide +kernel
@@ -5167,8 +5496,8 @@ theorem d128 (C : Ctx P m) : St P x128 y128 524221 → False := by
   apply ofCertificate C c128 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x129 : List ℕ := [262111] ++ hL210
-def y129 : List ℕ := [524221,451103,407221,372871,294911] ++ hL492
+def x129 := [262111] ++ hL210
+def y129 := [524221,451103,407221,372871,294911] ++ hL492
 set_option maxHeartbeats 0 in
 theorem c129 : windowCertificate [(x127, y127, 16777153), (x128, y128, 524221)] x129 y129 524221 = true := by
   decide +kernel
@@ -5180,8 +5509,8 @@ theorem d129 (C : Ctx P m) : St P x129 y129 524221 → False := by
   · exact d127 C
   · exact d128 C
 
-def x130 : List ℕ := [33554167,16777183,4194271,1048447,524287,372871] ++ hL210
-def y130 : List ℕ := [150976367,107386847,100663097,77585077,62439127,60751583,58639967,39093311,33810431,30375791,18874367,17897807,6290681,4886663,3145721,2096893,1265657,1048573,786431,745741,681983,589751,407221] ++ hL496
+def x130 := [33554167,16777183,4194271,1048447,524287,372871] ++ hL210
+def y130 := [150976367,107386847,100663097,77585077,62439127,60751583,58639967,39093311,33810431,30375791,18874367,17897807,6290681,4886663,3145721,2096893,1265657,1048573,786431,745741,681983,589751,407221] ++ hL496
 set_option maxHeartbeats 0 in
 theorem c130 : windowCertificate [] x130 y130 134216665 = true := by
   decide +kernel
@@ -5189,8 +5518,8 @@ theorem d130 (C : Ctx P m) : St P x130 y130 134216665 → False := by
   apply ofCertificate C c130 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x131 : List ℕ := [1048447,524287,372871] ++ hL210
-def y131 : List ℕ := [2096893,1265657,1048573,786431,745741,681983,589751,407221] ++ hL496
+def x131 := [1048447,524287,372871] ++ hL210
+def y131 := [2096893,1265657,1048573,786431,745741,681983,589751,407221] ++ hL496
 set_option maxHeartbeats 0 in
 theorem c131 : windowCertificate [(x130, y130, 134216665)] x131 y131 2096893 = true := by
   decide +kernel
@@ -5201,8 +5530,8 @@ theorem d131 (C : Ctx P m) : St P x131 y131 2096893 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d130 C
 
-def x132 : List ℕ := [524287,372871] ++ hL210
-def y132 : List ℕ := [745741,681983,589751,407221] ++ hL496
+def x132 := [524287,372871] ++ hL210
+def y132 := [745741,681983,589751,407221] ++ hL496
 set_option maxHeartbeats 0 in
 theorem c132 : windowCertificate [(x131, y131, 2096893)] x132 y132 524287 = true := by
   decide +kernel
@@ -5213,8 +5542,8 @@ theorem d132 (C : Ctx P m) : St P x132 y132 524287 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d131 C
 
-def x133 : List ℕ := [372871] ++ hL210
-def y133 : List ℕ := [681983,589751,524287,407221] ++ hL496
+def x133 := [372871] ++ hL210
+def y133 := [681983,589751,524287,407221] ++ hL496
 set_option maxHeartbeats 0 in
 theorem c133 : windowCertificate [] x133 y133 745741 = true := by
   decide +kernel
@@ -5222,8 +5551,8 @@ theorem d133 (C : Ctx P m) : St P x133 y133 745741 → False := by
   apply ofCertificate C c133 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x134 : List ℕ := [16777183,2096893,1048447,524287,407221] ++ hL210
-def y134 : List ℕ := [60751583,49938431,37744073,36077567,33292033,30375791,29319911,26846783,18874367,13423391,12581357,9773303,7329977,4681727,4194271,3382271,3145721,1265657,1048573,845567,786431,780287,589751] ++ hL498
+def x134 := [16777183,2096893,1048447,524287,407221] ++ hL210
+def y134 := [60751583,49938431,37744073,36077567,33292033,30375791,29319911,26846783,18874367,13423391,12581357,9773303,7329977,4681727,4194271,3382271,3145721,1265657,1048573,845567,786431,780287,589751] ++ hL498
 set_option maxHeartbeats 0 in
 theorem c134 : windowCertificate [] x134 y134 33554365 = true := by
   decide +kernel
@@ -5231,8 +5560,8 @@ theorem d134 (C : Ctx P m) : St P x134 y134 33554365 → False := by
   apply ofCertificate C c134 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x135 : List ℕ := [1048447,524287,407221] ++ hL210
-def y135 : List ℕ := [1265657,1048573,845567,786431,780287,589751] ++ hL498
+def x135 := [1048447,524287,407221] ++ hL210
+def y135 := [1265657,1048573,845567,786431,780287,589751] ++ hL498
 set_option maxHeartbeats 0 in
 theorem c135 : windowCertificate [(x134, y134, 33554365)] x135 y135 2096893 = true := by
   decide +kernel
@@ -5243,8 +5572,8 @@ theorem d135 (C : Ctx P m) : St P x135 y135 2096893 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d134 C
 
-def x136 : List ℕ := [524287,407221] ++ hL210
-def y136 : List ℕ := [780287,589751] ++ hL498
+def x136 := [524287,407221] ++ hL210
+def y136 := [780287,589751] ++ hL498
 set_option maxHeartbeats 0 in
 theorem c136 : windowCertificate [(x135, y135, 2096893)] x136 y136 524287 = true := by
   decide +kernel
@@ -5255,8 +5584,8 @@ theorem d136 (C : Ctx P m) : St P x136 y136 524287 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d135 C
 
-def x137 : List ℕ := [1397761,1048447,786431,524287] ++ hL210
-def y137 : List ℕ := [1265657,1048573,780287,681983,589751,451103,407221] ++ hL498
+def x137 := [1397761,1048447,786431,524287] ++ hL210
+def y137 := [1265657,1048573,780287,681983,589751,451103,407221] ++ hL498
 set_option maxHeartbeats 0 in
 theorem c137 : windowCertificate [] x137 y137 1397761 = true := by
   decide +kernel
@@ -5264,8 +5593,8 @@ theorem d137 (C : Ctx P m) : St P x137 y137 1397761 → False := by
   apply ofCertificate C c137 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x138 : List ℕ := [786431,524287] ++ hL210
-def y138 : List ℕ := [780287,681983,589751,451103,407221] ++ hL498
+def x138 := [786431,524287] ++ hL210
+def y138 := [780287,681983,589751,451103,407221] ++ hL498
 set_option maxHeartbeats 0 in
 theorem c138 : windowCertificate [(x137, y137, 1397761)] x138 y138 786431 = true := by
   decide +kernel
@@ -5276,8 +5605,8 @@ theorem d138 (C : Ctx P m) : St P x138 y138 786431 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d137 C
 
-def x139 : List ℕ := [67108351,5591041,2795521,1397761,1265657,1048573,1048447,524287] ++ hL210
-def y139 : List ℕ := [121503071,77585077,67092491,36077567,30375767,6291437,6290681,4194271,2607167,2096893,845567,786431,780287,681983,589751,451103,407221] ++ hL498
+def x139 := [67108351,5591041,2795521,1397761,1265657,1048573,1048447,524287] ++ hL210
+def y139 := [121503071,77585077,67092491,36077567,30375767,6291437,6290681,4194271,2607167,2096893,845567,786431,780287,681983,589751,451103,407221] ++ hL498
 set_option maxHeartbeats 0 in
 theorem c139 : windowCertificate [] x139 y139 134216701 = true := by
   decide +kernel
@@ -5285,8 +5614,8 @@ theorem d139 (C : Ctx P m) : St P x139 y139 134216701 → False := by
   apply ofCertificate C c139 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x140 : List ℕ := [1397761,1048573,1048447,524287] ++ hL210
-def y140 : List ℕ := [1353311,1265657,845567,786431,780287,681983,589751,451103,407221] ++ hL498
+def x140 := [1397761,1048573,1048447,524287] ++ hL210
+def y140 := [1353311,1265657,845567,786431,780287,681983,589751,451103,407221] ++ hL498
 set_option maxHeartbeats 0 in
 theorem c140 : windowCertificate [] x140 y140 1397761 = true := by
   decide +kernel
@@ -5294,8 +5623,8 @@ theorem d140 (C : Ctx P m) : St P x140 y140 1397761 → False := by
   apply ofCertificate C c140 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x141 : List ℕ := [1048447,524287] ++ hL210
-def y141 : List ℕ := [1048573,845567,786431,780287,681983,589751,451103,407221] ++ hL498
+def x141 := [1048447,524287] ++ hL210
+def y141 := [1048573,845567,786431,780287,681983,589751,451103,407221] ++ hL498
 set_option maxHeartbeats 0 in
 theorem c141 : windowCertificate [] x141 y141 1048447 = true := by
   decide +kernel
@@ -5303,8 +5632,8 @@ theorem d141 (C : Ctx P m) : St P x141 y141 1048447 → False := by
   apply ofCertificate C c141 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x142 : List ℕ := [524287] ++ hL210
-def y142 : List ℕ := [845567,786431,780287,681983,589751,451103,407221] ++ hL498
+def x142 := [524287] ++ hL210
+def y142 := [845567,786431,780287,681983,589751,451103,407221] ++ hL498
 set_option maxHeartbeats 0 in
 theorem c142 : windowCertificate [(x139, y139, 134216701), (x140, y140, 1397761), (x141, y141, 1048447)] x142 y142 524287 = true := by
   decide +kernel
@@ -5317,8 +5646,8 @@ theorem d142 (C : Ctx P m) : St P x142 y142 524287 → False := by
   · exact d140 C
   · exact d141 C
 
-def x143 : List ℕ := hL210
-def y143 : List ℕ := [451103,407221] ++ hL498
+def x143 := hL210
+def y143 := [451103,407221] ++ hL498
 set_option maxHeartbeats 0 in
 theorem c143 : windowCertificate [(x138, y138, 786431), (x142, y142, 524287)] x143 y143 421885 = true := by
   decide +kernel
@@ -5330,8 +5659,8 @@ theorem d143 (C : Ctx P m) : St P x143 y143 421885 → False := by
   · exact d138 C
   · exact d142 C
 
-def x144 : List ℕ := hL210
-def y144 : List ℕ := hL492
+def x144 := hL210
+def y144 := hL492
 set_option maxHeartbeats 0 in
 theorem c144 : windowCertificate [(x129, y129, 524221), (x132, y132, 524287), (x133, y133, 745741), (x136, y136, 524287), (x143, y143, 421885)] x144 y144 210943 = true := by
   decide +kernel
@@ -5346,8 +5675,8 @@ theorem d144 (C : Ctx P m) : St P x144 y144 210943 → False := by
   · exact d136 C
   · exact d143 C
 
-def x145 : List ℕ := [4194271,524287,524221,372871] ++ hL211
-def y145 : List ℕ := [17897807,17561087,16777183,10202561,9435977,8780543,7593983,4886663,4534471,3145721,1048573,786431,745741,731711,681983,548783,407221] ++ hL495
+def x145 := [4194271,524287,524221,372871] ++ hL211
+def y145 := [17897807,17561087,16777183,10202561,9435977,8780543,7593983,4886663,4534471,3145721,1048573,786431,745741,731711,681983,548783,407221] ++ hL495
 set_option maxHeartbeats 0 in
 theorem c145 : windowCertificate [] x145 y145 16777081 = true := by
   decide +kernel
@@ -5355,8 +5684,8 @@ theorem d145 (C : Ctx P m) : St P x145 y145 16777081 → False := by
   apply ofCertificate C c145 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x146 : List ℕ := [67108351,16777183,4534471,524287,524221,372871] ++ hL211
-def y146 : List ℕ := [107386847,100663097,75487823,18874367,17897807,9435977,4194271,3145721,1048573,786431,745741,731711,681983,548783,407221] ++ hL495
+def x146 := [67108351,16777183,4534471,524287,524221,372871] ++ hL211
+def y146 := [107386847,100663097,75487823,18874367,17897807,9435977,4194271,3145721,1048573,786431,745741,731711,681983,548783,407221] ++ hL495
 set_option maxHeartbeats 0 in
 theorem c146 : windowCertificate [] x146 y146 134216701 = true := by
   decide +kernel
@@ -5364,8 +5693,8 @@ theorem d146 (C : Ctx P m) : St P x146 y146 134216701 → False := by
   apply ofCertificate C c146 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x147 : List ℕ := [524287,524221,372871] ++ hL211
-def y147 : List ℕ := [4194271,3145721,1048573,786431,745741,731711,681983,548783,407221] ++ hL495
+def x147 := [524287,524221,372871] ++ hL211
+def y147 := [4194271,3145721,1048573,786431,745741,731711,681983,548783,407221] ++ hL495
 set_option maxHeartbeats 0 in
 theorem c147 : windowCertificate [(x146, y146, 134216701)] x147 y147 4194289 = true := by
   decide +kernel
@@ -5376,8 +5705,8 @@ theorem d147 (C : Ctx P m) : St P x147 y147 4194289 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d146 C
 
-def x148 : List ℕ := [524221,372871] ++ hL211
-def y148 : List ℕ := [407221] ++ hL495
+def x148 := [524221,372871] ++ hL211
+def y148 := [407221] ++ hL495
 set_option maxHeartbeats 0 in
 theorem c148 : windowCertificate [(x145, y145, 16777081), (x147, y147, 4194289)] x148 y148 524221 = true := by
   decide +kernel
@@ -5389,8 +5718,8 @@ theorem d148 (C : Ctx P m) : St P x148 y148 524221 → False := by
   · exact d145 C
   · exact d147 C
 
-def x149 : List ℕ := [745741,524287,372871] ++ hL211
-def y149 : List ℕ := [1048573,786431,731711,681983,548783,524221,407221] ++ hL495
+def x149 := [745741,524287,372871] ++ hL211
+def y149 := [1048573,786431,731711,681983,548783,524221,407221] ++ hL495
 set_option maxHeartbeats 0 in
 theorem c149 : windowCertificate [] x149 y149 2982961 = true := by
   decide +kernel
@@ -5398,8 +5727,8 @@ theorem d149 (C : Ctx P m) : St P x149 y149 2982961 → False := by
   apply ofCertificate C c149 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x150 : List ℕ := [372871] ++ hL211
-def y150 : List ℕ := hL495
+def x150 := [372871] ++ hL211
+def y150 := hL495
 set_option maxHeartbeats 0 in
 theorem c150 : windowCertificate [(x148, y148, 524221), (x149, y149, 2982961)] x150 y150 372871 = true := by
   decide +kernel
@@ -5411,8 +5740,8 @@ theorem d150 (C : Ctx P m) : St P x150 y150 372871 → False := by
   · exact d148 C
   · exact d149 C
 
-def x151 : List ℕ := [524287,524221,407221] ++ hL211
-def y151 : List ℕ := [2721671,1209631,1048573,907223,845567,786431,780287,680417] ++ hL497
+def x151 := [524287,524221,407221] ++ hL211
+def y151 := [2721671,1209631,1048573,907223,845567,786431,780287,680417] ++ hL497
 set_option maxHeartbeats 0 in
 theorem c151 : windowCertificate [] x151 y151 2097145 = true := by
   decide +kernel
@@ -5420,8 +5749,8 @@ theorem d151 (C : Ctx P m) : St P x151 y151 2097145 → False := by
   apply ofCertificate C c151 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x152 : List ℕ := [524287,407221] ++ hL211
-def y152 : List ℕ := [780287,680417,524221] ++ hL497
+def x152 := [524287,407221] ++ hL211
+def y152 := [780287,680417,524221] ++ hL497
 set_option maxHeartbeats 0 in
 theorem c152 : windowCertificate [] x152 y152 524287 = true := by
   decide +kernel
@@ -5429,8 +5758,8 @@ theorem d152 (C : Ctx P m) : St P x152 y152 524287 → False := by
   apply ofCertificate C c152 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x153 : List ℕ := [407221] ++ hL211
-def y153 : List ℕ := [524221] ++ hL497
+def x153 := [407221] ++ hL211
+def y153 := [524221] ++ hL497
 set_option maxHeartbeats 0 in
 theorem c153 : windowCertificate [(x152, y152, 524287)] x153 y153 407221 = true := by
   decide +kernel
@@ -5441,8 +5770,8 @@ theorem d153 (C : Ctx P m) : St P x153 y153 407221 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d152 C
 
-def x154 : List ℕ := [1397761,1048573,786431,524287,524221] ++ hL211
-def y154 : List ℕ := [36077567,18874343,16783643,16773131,14515583,9437171,6291437,4194271,2797273,2795521,2607167,1209631,907223,780287,731711,681983,680417,548783] ++ hL500
+def x154 := [1397761,1048573,786431,524287,524221] ++ hL211
+def y154 := [36077567,18874343,16783643,16773131,14515583,9437171,6291437,4194271,2797273,2795521,2607167,1209631,907223,780287,731711,681983,680417,548783] ++ hL500
 set_option maxHeartbeats 0 in
 theorem c154 : windowCertificate [] x154 y154 44728321 = true := by
   decide +kernel
@@ -5450,8 +5779,8 @@ theorem d154 (C : Ctx P m) : St P x154 y154 44728321 → False := by
   apply ofCertificate C c154 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x155 : List ℕ := [786431,524287,524221] ++ hL211
-def y155 : List ℕ := [1048573,907223,780287,731711,681983,680417,548783] ++ hL500
+def x155 := [786431,524287,524221] ++ hL211
+def y155 := [1048573,907223,780287,731711,681983,680417,548783] ++ hL500
 set_option maxHeartbeats 0 in
 theorem c155 : windowCertificate [] x155 y155 786431 = true := by
   decide +kernel
@@ -5459,8 +5788,8 @@ theorem d155 (C : Ctx P m) : St P x155 y155 786431 → False := by
   apply ofCertificate C c155 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x156 : List ℕ := [9677047,2795521,1397761,1209631,1048573,524287,524221] ++ hL211
-def y156 : List ℕ := [33546251,18874367,18874313,9435977,6291437,5591041,4194271,1353311,907223,845567,786431,780287,731711,681983,680417,548783] ++ hL500
+def x156 := [9677047,2795521,1397761,1209631,1048573,524287,524221] ++ hL211
+def y156 := [33546251,18874367,18874313,9435977,6291437,5591041,4194271,1353311,907223,845567,786431,780287,731711,681983,680417,548783] ++ hL500
 set_option maxHeartbeats 0 in
 theorem c156 : windowCertificate [] x156 y156 38708185 = true := by
   decide +kernel
@@ -5468,8 +5797,8 @@ theorem d156 (C : Ctx P m) : St P x156 y156 38708185 → False := by
   apply ofCertificate C c156 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x157 : List ℕ := [1397761,1209631,1048573,524287,524221] ++ hL211
-def y157 : List ℕ := [1353311,907223,845567,786431,780287,731711,681983,680417,548783] ++ hL500
+def x157 := [1397761,1209631,1048573,524287,524221] ++ hL211
+def y157 := [1353311,907223,845567,786431,780287,731711,681983,680417,548783] ++ hL500
 set_option maxHeartbeats 0 in
 theorem c157 : windowCertificate [(x156, y156, 38708185)] x157 y157 2795521 = true := by
   decide +kernel
@@ -5480,8 +5809,8 @@ theorem d157 (C : Ctx P m) : St P x157 y157 2795521 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d156 C
 
-def x158 : List ℕ := [1048573,524287,524221] ++ hL211
-def y158 : List ℕ := [907223,845567,786431,780287,731711,681983,680417,548783] ++ hL500
+def x158 := [1048573,524287,524221] ++ hL211
+def y158 := [907223,845567,786431,780287,731711,681983,680417,548783] ++ hL500
 set_option maxHeartbeats 0 in
 theorem c158 : windowCertificate [(x157, y157, 2795521)] x158 y158 1048573 = true := by
   decide +kernel
@@ -5492,8 +5821,8 @@ theorem d158 (C : Ctx P m) : St P x158 y158 1048573 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d157 C
 
-def x159 : List ℕ := [524287,524221] ++ hL211
-def y159 : List ℕ := [845567,786431,780287,731711,681983,680417,548783] ++ hL500
+def x159 := [524287,524221] ++ hL211
+def y159 := [845567,786431,780287,731711,681983,680417,548783] ++ hL500
 set_option maxHeartbeats 0 in
 theorem c159 : windowCertificate [(x158, y158, 1048573)] x159 y159 524287 = true := by
   decide +kernel
@@ -5504,8 +5833,8 @@ theorem d159 (C : Ctx P m) : St P x159 y159 524287 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d158 C
 
-def x160 : List ℕ := [524287,524221] ++ hL211
-def y160 : List ℕ := [681983,680417,548783] ++ hL500
+def x160 := [524287,524221] ++ hL211
+def y160 := [681983,680417,548783] ++ hL500
 set_option maxHeartbeats 0 in
 theorem c160 : windowCertificate [(x154, y154, 44728321), (x155, y155, 786431), (x159, y159, 524287)] x160 y160 524287 = true := by
   decide +kernel
@@ -5518,8 +5847,8 @@ theorem d160 (C : Ctx P m) : St P x160 y160 524287 → False := by
   · exact d155 C
   · exact d159 C
 
-def x161 : List ℕ := [524287] ++ hL211
-def y161 : List ℕ := [780287,731711,681983,680417,548783,524221] ++ hL500
+def x161 := [524287] ++ hL211
+def y161 := [780287,731711,681983,680417,548783,524221] ++ hL500
 set_option maxHeartbeats 0 in
 theorem c161 : windowCertificate [] x161 y161 524287 = true := by
   decide +kernel
@@ -5527,8 +5856,8 @@ theorem d161 (C : Ctx P m) : St P x161 y161 524287 → False := by
   apply ofCertificate C c161 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x162 : List ℕ := hL211
-def y162 : List ℕ := hL500
+def x162 := hL211
+def y162 := hL500
 set_option maxHeartbeats 0 in
 theorem c162 : windowCertificate [(x160, y160, 524287), (x161, y161, 524287)] x162 y162 524221 = true := by
   decide +kernel
@@ -5540,8 +5869,8 @@ theorem d162 (C : Ctx P m) : St P x162 y162 524221 → False := by
   · exact d160 C
   · exact d161 C
 
-def x163 : List ℕ := [786431,745741,524287,407221,372871] ++ hL193
-def y163 : List ℕ := [1048447,589751,294911,262111] ++ hL493
+def x163 := [786431,745741,524287,407221,372871] ++ hL193
+def y163 := [1048447,589751,294911,262111] ++ hL493
 set_option maxHeartbeats 0 in
 theorem c163 : windowCertificate [] x163 y163 786431 = true := by
   decide +kernel
@@ -5549,8 +5878,8 @@ theorem d163 (C : Ctx P m) : St P x163 y163 786431 → False := by
   apply ofCertificate C c163 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x164 : List ℕ := [1048447,745741,524287,407221,372871] ++ hL193
-def y164 : List ℕ := [786431,589751,294911,262111] ++ hL493
+def x164 := [1048447,745741,524287,407221,372871] ++ hL193
+def y164 := [786431,589751,294911,262111] ++ hL493
 set_option maxHeartbeats 0 in
 theorem c164 : windowCertificate [] x164 y164 1048447 = true := by
   decide +kernel
@@ -5558,8 +5887,8 @@ theorem d164 (C : Ctx P m) : St P x164 y164 1048447 → False := by
   apply ofCertificate C c164 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x165 : List ℕ := [524287,407221,372871] ++ hL193
-def y165 : List ℕ := [589751,294911,262111] ++ hL493
+def x165 := [524287,407221,372871] ++ hL193
+def y165 := [589751,294911,262111] ++ hL493
 set_option maxHeartbeats 0 in
 theorem c165 : windowCertificate [(x163, y163, 786431), (x164, y164, 1048447)] x165 y165 524287 = true := by
   decide +kernel
@@ -5571,8 +5900,8 @@ theorem d165 (C : Ctx P m) : St P x165 y165 524287 → False := by
   · exact d163 C
   · exact d164 C
 
-def x166 : List ℕ := [524287,372871] ++ hL193
-def y166 : List ℕ := [731711,681983,589751,548783,407221,294911,262111] ++ hL493
+def x166 := [524287,372871] ++ hL193
+def y166 := [731711,681983,589751,548783,407221,294911,262111] ++ hL493
 set_option maxHeartbeats 0 in
 theorem c166 : windowCertificate [] x166 y166 524287 = true := by
   decide +kernel
@@ -5580,8 +5909,8 @@ theorem d166 (C : Ctx P m) : St P x166 y166 524287 → False := by
   apply ofCertificate C c166 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x167 : List ℕ := [524287] ++ hL193
-def y167 : List ℕ := [780287,731711,681983,680417,589751,548783,451103,407221,372871,294911,262111] ++ hL493
+def x167 := [524287] ++ hL193
+def y167 := [780287,731711,681983,680417,589751,548783,451103,407221,372871,294911,262111] ++ hL493
 set_option maxHeartbeats 0 in
 theorem c167 : windowCertificate [] x167 y167 524287 = true := by
   decide +kernel
@@ -5589,8 +5918,8 @@ theorem d167 (C : Ctx P m) : St P x167 y167 524287 → False := by
   apply ofCertificate C c167 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x168 : List ℕ := hL193
-def y168 : List ℕ := [372871,294911,262111] ++ hL493
+def x168 := hL193
+def y168 := [372871,294911,262111] ++ hL493
 set_option maxHeartbeats 0 in
 theorem c168 : windowCertificate [(x167, y167, 524287)] x168 y168 262141 = true := by
   decide +kernel
@@ -5601,8 +5930,8 @@ theorem d168 (C : Ctx P m) : St P x168 y168 262141 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d167 C
 
-def x169 : List ℕ := hL193
-def y169 : List ℕ := hL493
+def x169 := hL193
+def y169 := hL493
 set_option maxHeartbeats 0 in
 theorem c169 : windowCertificate [(x150, y150, 372871), (x151, y151, 2097145), (x153, y153, 407221), (x162, y162, 524221), (x165, y165, 524287), (x166, y166, 524287), (x168, y168, 262141)] x169 y169 131071 = true := by
   decide +kernel
@@ -5619,8 +5948,8 @@ theorem d169 (C : Ctx P m) : St P x169 y169 131071 → False := by
   · exact d166 C
   · exact d168 C
 
-def x170 : List ℕ := hL193
-def y170 : List ℕ := hL490
+def x170 := hL193
+def y170 := hL490
 set_option maxHeartbeats 0 in
 theorem c170 : windowCertificate [(x118, y118, 524287), (x120, y120, 390141), (x124, y124, 196583), (x144, y144, 210943), (x169, y169, 131071)] x170 y170 131071 = true := by
   decide +kernel
@@ -5635,8 +5964,8 @@ theorem d170 (C : Ctx P m) : St P x170 y170 131071 → False := by
   · exact d144 C
   · exact d169 C
 
-def x171 : List ℕ := hL193
-def y171 : List ℕ := hL482
+def x171 := hL193
+def y171 := hL482
 set_option maxHeartbeats 0 in
 theorem c171 : windowCertificate [(x114, y114, 524287), (x115, y115, 156971), (x116, y116, 1048447), (x117, y117, 365853), (x170, y170, 131071)] x171 y171 131071 = true := by
   decide +kernel
@@ -5651,8 +5980,8 @@ theorem d171 (C : Ctx P m) : St P x171 y171 131071 → False := by
   · exact d117 C
   · exact d170 C
 
-def x172 : List ℕ := [132071] ++ hL155
-def y172 : List ℕ := [196583,195071,182927,162947,156971,131071] ++ hL482
+def x172 := [132071] ++ hL155
+def y172 := [196583,195071,182927,162947,156971,131071] ++ hL482
 set_option maxHeartbeats 0 in
 theorem c172 : windowCertificate [] x172 y172 132071 = true := by
   decide +kernel
@@ -5660,8 +5989,8 @@ theorem d172 (C : Ctx P m) : St P x172 y172 132071 → False := by
   apply ofCertificate C c172 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x173 : List ℕ := [372871,262111,210943] ++ hL155
-def y173 : List ℕ := [294911,196583,195071,182927,162947,156971,132071,131071] ++ hL482
+def x173 := [372871,262111,210943] ++ hL155
+def y173 := [294911,196583,195071,182927,162947,156971,132071,131071] ++ hL482
 set_option maxHeartbeats 0 in
 theorem c173 : windowCertificate [] x173 y173 372871 = true := by
   decide +kernel
@@ -5669,8 +5998,8 @@ theorem d173 (C : Ctx P m) : St P x173 y173 372871 → False := by
   apply ofCertificate C c173 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x174 : List ℕ := [210943] ++ hL155
-def y174 : List ℕ := [294911,262111,196583,195071,182927,162947,156971,132071,131071] ++ hL482
+def x174 := [210943] ++ hL155
+def y174 := [294911,262111,196583,195071,182927,162947,156971,132071,131071] ++ hL482
 set_option maxHeartbeats 0 in
 theorem c174 : windowCertificate [] x174 y174 210943 = true := by
   decide +kernel
@@ -5678,8 +6007,8 @@ theorem d174 (C : Ctx P m) : St P x174 y174 210943 → False := by
   apply ofCertificate C c174 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x175 : List ℕ := [262111] ++ hL155
-def y175 : List ℕ := [294911,210943,196583,195071,182927,162947,156971,132071,131071] ++ hL482
+def x175 := [262111] ++ hL155
+def y175 := [294911,210943,196583,195071,182927,162947,156971,132071,131071] ++ hL482
 set_option maxHeartbeats 0 in
 theorem c175 : windowCertificate [] x175 y175 262111 = true := by
   decide +kernel
@@ -5687,8 +6016,8 @@ theorem d175 (C : Ctx P m) : St P x175 y175 262111 → False := by
   apply ofCertificate C c175 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x176 : List ℕ := hL155
-def y176 : List ℕ := [196583,195071,182927,162947,156971,132071,131071] ++ hL482
+def x176 := hL155
+def y176 := [196583,195071,182927,162947,156971,132071,131071] ++ hL482
 set_option maxHeartbeats 0 in
 theorem c176 : windowCertificate [(x173, y173, 372871), (x174, y174, 210943), (x175, y175, 262111)] x176 y176 131041 = true := by
   decide +kernel
@@ -5701,8 +6030,8 @@ theorem d176 (C : Ctx P m) : St P x176 y176 131041 → False := by
   · exact d174 C
   · exact d175 C
 
-def x177 : List ℕ := hL155
-def y177 : List ℕ := [182927,162947,156971,132071,131071] ++ hL482
+def x177 := hL155
+def y177 := [182927,162947,156971,132071,131071] ++ hL482
 set_option maxHeartbeats 0 in
 theorem c177 : windowCertificate [(x176, y176, 131041)] x177 y177 131041 = true := by
   decide +kernel
@@ -5713,8 +6042,8 @@ theorem d177 (C : Ctx P m) : St P x177 y177 131041 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d176 C
 
-def x178 : List ℕ := hL155
-def y178 : List ℕ := [156971,132071,131071] ++ hL482
+def x178 := hL155
+def y178 := [156971,132071,131071] ++ hL482
 set_option maxHeartbeats 0 in
 theorem c178 : windowCertificate [(x177, y177, 131041)] x178 y178 131041 = true := by
   decide +kernel
@@ -5725,8 +6054,8 @@ theorem d178 (C : Ctx P m) : St P x178 y178 131041 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d177 C
 
-def x179 : List ℕ := hL155
-def y179 : List ℕ := hL474
+def x179 := hL155
+def y179 := hL474
 set_option maxHeartbeats 0 in
 theorem c179 : windowCertificate [(x99, y99, 365849), (x105, y105, 108631), (x109, y109, 524281), (x111, y111, 243901), (x171, y171, 131071), (x172, y172, 132071), (x178, y178, 131041)] x179 y179 65521 = true := by
   decide +kernel
@@ -5743,8 +6072,8 @@ theorem d179 (C : Ctx P m) : St P x179 y179 65521 → False := by
   · exact d172 C
   · exact d178 C
 
-def x180 : List ℕ := [524287,210943,131071,75181,37591,11743] ++ hL129
-def y180 : List ℕ := [1048573,786431,563663,294911,211373,132071,99053,79103,73727,70457,39551,29663,26161,18287,14831,14207,13183,9887,9397,8807,8191] ++ hL306
+def x180 := [524287,210943,131071,75181,37591,11743] ++ hL129
+def y180 := [1048573,786431,563663,294911,211373,132071,99053,79103,73727,70457,39551,29663,26161,18287,14831,14207,13183,9887,9397,8807,8191] ++ hL306
 set_option maxHeartbeats 0 in
 theorem c180 : windowCertificate [] x180 y180 1048573 = true := by
   decide +kernel
@@ -5752,8 +6081,8 @@ theorem d180 (C : Ctx P m) : St P x180 y180 1048573 → False := by
   apply ofCertificate C c180 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x181 : List ℕ := [131071,75181,37591,11743] ++ hL129
-def y181 : List ℕ := [99053,79103,73727,70457,39551,29663,26161,18287,14831,14207,13183,9887,9397,8807,8191] ++ hL306
+def x181 := [131071,75181,37591,11743] ++ hL129
+def y181 := [99053,79103,73727,70457,39551,29663,26161,18287,14831,14207,13183,9887,9397,8807,8191] ++ hL306
 set_option maxHeartbeats 0 in
 theorem c181 : windowCertificate [(x180, y180, 1048573)] x181 y181 131071 = true := by
   decide +kernel
@@ -5764,8 +6093,8 @@ theorem d181 (C : Ctx P m) : St P x181 y181 131071 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d180 C
 
-def x182 : List ℕ := [37591,11743] ++ hL129
-def y182 : List ℕ := [39551,29663,26161,18287,14831,14207,13183,9887,9397,8807,8191] ++ hL306
+def x182 := [37591,11743] ++ hL129
+def y182 := [39551,29663,26161,18287,14831,14207,13183,9887,9397,8807,8191] ++ hL306
 set_option maxHeartbeats 0 in
 theorem c182 : windowCertificate [(x181, y181, 131071)] x182 y182 37591 = true := by
   decide +kernel
@@ -5776,8 +6105,8 @@ theorem d182 (C : Ctx P m) : St P x182 y182 37591 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d181 C
 
-def x183 : List ℕ := [11743] ++ hL129
-def y183 : List ℕ := [18287,14831,14207,13183,9887,9397,8807,8191] ++ hL306
+def x183 := [11743] ++ hL129
+def y183 := [18287,14831,14207,13183,9887,9397,8807,8191] ++ hL306
 set_option maxHeartbeats 0 in
 theorem c183 : windowCertificate [(x182, y182, 37591)] x183 y183 23485 = true := by
   decide +kernel
@@ -5788,8 +6117,8 @@ theorem d183 (C : Ctx P m) : St P x183 y183 23485 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d182 C
 
-def x184 : List ℕ := hL129
-def y184 : List ℕ := [13183,11743,9887,9397,8807,8191] ++ hL306
+def x184 := hL129
+def y184 := [13183,11743,9887,9397,8807,8191] ++ hL306
 set_option maxHeartbeats 0 in
 theorem c184 : windowCertificate [] x184 y184 11005 = true := by
   decide +kernel
@@ -5797,8 +6126,8 @@ theorem d184 (C : Ctx P m) : St P x184 y184 11005 → False := by
   apply ofCertificate C c184 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x185 : List ℕ := hL129
-def y185 : List ℕ := [8807,8191] ++ hL306
+def x185 := hL129
+def y185 := [8807,8191] ++ hL306
 set_option maxHeartbeats 0 in
 theorem c185 : windowCertificate [(x183, y183, 23485), (x184, y184, 11005)] x185 y185 5503 = true := by
   decide +kernel
@@ -5810,8 +6139,8 @@ theorem d185 (C : Ctx P m) : St P x185 y185 5503 → False := by
   · exact d183 C
   · exact d184 C
 
-def x186 : List ℕ := hL129
-def y186 : List ℕ := hL306
+def x186 := hL129
+def y186 := hL306
 set_option maxHeartbeats 0 in
 theorem c186 : windowCertificate [(x98, y98, 316409), (x179, y179, 65521), (x185, y185, 5503)] x186 y186 5503 = true := by
   decide +kernel
@@ -5824,8 +6153,8 @@ theorem d186 (C : Ctx P m) : St P x186 y186 5503 → False := by
   · exact d179 C
   · exact d185 C
 
-def x187 : List ℕ := [67108351,16777183,1048447] ++ hL227
-def y187 : List ℕ := [78021263,60741983,54001663,36077567,32319487,27591793,25358303,25161727,23231237,14515583,14434943,13605887,8454143,7592747,6290681,6059903,4811647,4194271,3401471,3145721,2358911,2096893,2019967,1572607,1209631,1048573] ++ hL489
+def x187 := [67108351,16777183,1048447] ++ hL227
+def y187 := [78021263,60741983,54001663,36077567,32319487,27591793,25358303,25161727,23231237,14515583,14434943,13605887,8454143,7592747,6290681,6059903,4811647,4194271,3401471,3145721,2358911,2096893,2019967,1572607,1209631,1048573] ++ hL489
 set_option maxHeartbeats 0 in
 theorem c187 : windowCertificate [] x187 y187 67108351 = true := by
   decide +kernel
@@ -5833,8 +6162,8 @@ theorem d187 (C : Ctx P m) : St P x187 y187 67108351 → False := by
   apply ofCertificate C c187 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x188 : List ℕ := [1048447] ++ hL227
-def y188 : List ℕ := [25358303,25161727,23231237,16777183,14515583,14434943,13605887,8454143,7592747,6290681,6059903,4811647,4194271,3401471,3145721,2358911,2096893,2019967,1572607,1209631,1048573] ++ hL489
+def x188 := [1048447] ++ hL227
+def y188 := [25358303,25161727,23231237,16777183,14515583,14434943,13605887,8454143,7592747,6290681,6059903,4811647,4194271,3401471,3145721,2358911,2096893,2019967,1572607,1209631,1048573] ++ hL489
 set_option maxHeartbeats 0 in
 theorem c188 : windowCertificate [] x188 y188 16775137 = true := by
   decide +kernel
@@ -5842,8 +6171,8 @@ theorem d188 (C : Ctx P m) : St P x188 y188 16775137 → False := by
   apply ofCertificate C c188 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x189 : List ℕ := [1048447] ++ hL227
-def y189 : List ℕ := [14515583,14434943,13605887,8454143,7592747,6290681,6059903,4811647,4194271,3401471,3145721,2358911,2096893,2019967,1572607,1209631,1048573] ++ hL489
+def x189 := [1048447] ++ hL227
+def y189 := [14515583,14434943,13605887,8454143,7592747,6290681,6059903,4811647,4194271,3401471,3145721,2358911,2096893,2019967,1572607,1209631,1048573] ++ hL489
 set_option maxHeartbeats 0 in
 theorem c189 : windowCertificate [(x187, y187, 67108351), (x188, y188, 16775137)] x189 y189 16775137 = true := by
   decide +kernel
@@ -5855,8 +6184,8 @@ theorem d189 (C : Ctx P m) : St P x189 y189 16775137 → False := by
   · exact d187 C
   · exact d188 C
 
-def x190 : List ℕ := [25161727,1048573] ++ hL227
-def y190 : List ℕ := [40496303,36077567,32319487,27591793,23231237,18036581,16906223,14515583,14434943,13605887,8454143,7592747,6749383,6291437,6059903,4811647,4194271,3401471,2358911,2019967,1572607,1209631,1048447] ++ hL489
+def x190 := [25161727,1048573] ++ hL227
+def y190 := [40496303,36077567,32319487,27591793,23231237,18036581,16906223,14515583,14434943,13605887,8454143,7592747,6749383,6291437,6059903,4811647,4194271,3401471,2358911,2019967,1572607,1209631,1048447] ++ hL489
 set_option maxHeartbeats 0 in
 theorem c190 : windowCertificate [] x190 y190 25161727 = true := by
   decide +kernel
@@ -5864,8 +6193,8 @@ theorem d190 (C : Ctx P m) : St P x190 y190 25161727 → False := by
   apply ofCertificate C c190 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x191 : List ℕ := [1048573] ++ hL227
-def y191 : List ℕ := [27591793,25358303,25161727,23231237,18036581,16906223,14515583,14434943,13605887,8454143,7592747,6749383,6291437,6059903,4811647,4194271,3401471,2358911,2019967,1572607,1209631,1048447] ++ hL489
+def x191 := [1048573] ++ hL227
+def y191 := [27591793,25358303,25161727,23231237,18036581,16906223,14515583,14434943,13605887,8454143,7592747,6749383,6291437,6059903,4811647,4194271,3401471,2358911,2019967,1572607,1209631,1048447] ++ hL489
 set_option maxHeartbeats 0 in
 theorem c191 : windowCertificate [] x191 y191 16777153 = true := by
   decide +kernel
@@ -5873,8 +6202,8 @@ theorem d191 (C : Ctx P m) : St P x191 y191 16777153 → False := by
   apply ofCertificate C c191 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x192 : List ℕ := [1209631] ++ hL227
-def y192 : List ℕ := [4194271,3145721,2358911,1572607,1048573,1048447] ++ hL489
+def x192 := [1209631] ++ hL227
+def y192 := [4194271,3145721,2358911,1572607,1048573,1048447] ++ hL489
 set_option maxHeartbeats 0 in
 theorem c192 : windowCertificate [] x192 y192 2419261 = true := by
   decide +kernel
@@ -5882,8 +6211,8 @@ theorem d192 (C : Ctx P m) : St P x192 y192 2419261 → False := by
   apply ofCertificate C c192 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x193 : List ℕ := [4194271,1572607] ++ hL227
-def y193 : List ℕ := [14515583,14434943,13605887,9435641,8454143,6749383,6059903,4811647,3401471,3145721,2019967,1209631,1048573,1048447] ++ hL489
+def x193 := [4194271,1572607] ++ hL227
+def y193 := [14515583,14434943,13605887,9435641,8454143,6749383,6059903,4811647,3401471,3145721,2019967,1209631,1048573,1048447] ++ hL489
 set_option maxHeartbeats 0 in
 theorem c193 : windowCertificate [] x193 y193 16777081 = true := by
   decide +kernel
@@ -5891,8 +6220,8 @@ theorem d193 (C : Ctx P m) : St P x193 y193 16777081 → False := by
   apply ofCertificate C c193 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x194 : List ℕ := [1572607] ++ hL227
-def y194 : List ℕ := [4194271,3401471,3145721,2019967,1209631,1048573,1048447] ++ hL489
+def x194 := [1572607] ++ hL227
+def y194 := [4194271,3401471,3145721,2019967,1209631,1048573,1048447] ++ hL489
 set_option maxHeartbeats 0 in
 theorem c194 : windowCertificate [] x194 y194 3145213 = true := by
   decide +kernel
@@ -5900,8 +6229,8 @@ theorem d194 (C : Ctx P m) : St P x194 y194 3145213 → False := by
   apply ofCertificate C c194 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x195 : List ℕ := [2019967] ++ hL227
-def y195 : List ℕ := [3145721,2358911,1572607,1209631,1048573,1048447] ++ hL489
+def x195 := [2019967] ++ hL227
+def y195 := [3145721,2358911,1572607,1209631,1048573,1048447] ++ hL489
 set_option maxHeartbeats 0 in
 theorem c195 : windowCertificate [] x195 y195 4039933 = true := by
   decide +kernel
@@ -5909,8 +6238,8 @@ theorem d195 (C : Ctx P m) : St P x195 y195 4039933 → False := by
   apply ofCertificate C c195 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x196 : List ℕ := hL227
-def y196 : List ℕ := [1209631,1048573,1048447] ++ hL489
+def x196 := hL227
+def y196 := [1209631,1048573,1048447] ++ hL489
 set_option maxHeartbeats 0 in
 theorem c196 : windowCertificate [(x193, y193, 16777081), (x194, y194, 3145213), (x195, y195, 4039933)] x196 y196 1048573 = true := by
   decide +kernel
@@ -5923,8 +6252,8 @@ theorem d196 (C : Ctx P m) : St P x196 y196 1048573 → False := by
   · exact d194 C
   · exact d195 C
 
-def x197 : List ℕ := [1209631,1048447] ++ hL209
-def y197 : List ℕ := [907223,786431,757487,566911,528383,524287] ++ hL479
+def x197 := [1209631,1048447] ++ hL209
+def y197 := [907223,786431,757487,566911,528383,524287] ++ hL479
 set_option maxHeartbeats 0 in
 theorem c197 : windowCertificate [] x197 y197 1209631 = true := by
   decide +kernel
@@ -5932,8 +6261,8 @@ theorem d197 (C : Ctx P m) : St P x197 y197 1209631 → False := by
   apply ofCertificate C c197 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x198 : List ℕ := hL209
-def y198 : List ℕ := [907223,786431,757487,566911,528383,524287] ++ hL479
+def x198 := hL209
+def y198 := [907223,786431,757487,566911,528383,524287] ++ hL479
 set_option maxHeartbeats 0 in
 theorem c198 : windowCertificate [(x197, y197, 1209631)] x198 y198 524281 = true := by
   decide +kernel
@@ -5944,8 +6273,8 @@ theorem d198 (C : Ctx P m) : St P x198 y198 524281 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d197 C
 
-def x199 : List ℕ := hL209
-def y199 : List ℕ := hL479
+def x199 := hL209
+def y199 := hL479
 set_option maxHeartbeats 0 in
 theorem c199 : windowCertificate [(x189, y189, 16775137), (x190, y190, 25161727), (x191, y191, 16777153), (x192, y192, 2419261), (x196, y196, 1048573), (x198, y198, 524281)] x199 y199 524281 = true := by
   decide +kernel
@@ -5961,8 +6290,8 @@ theorem d199 (C : Ctx P m) : St P x199 y199 524281 → False := by
   · exact d196 C
   · exact d198 C
 
-def x200 : List ℕ := [262111,210943] ++ hL192
-def y200 : List ℕ := [504991,196583,131071] ++ hL471
+def x200 := [262111,210943] ++ hL192
+def y200 := [504991,196583,131071] ++ hL471
 set_option maxHeartbeats 0 in
 theorem c200 : windowCertificate [] x200 y200 524221 = true := by
   decide +kernel
@@ -5970,8 +6299,8 @@ theorem d200 (C : Ctx P m) : St P x200 y200 524221 → False := by
   apply ofCertificate C c200 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x201 : List ℕ := [210943] ++ hL192
-def y201 : List ℕ := [262111,196583,131071] ++ hL471
+def x201 := [210943] ++ hL192
+def y201 := [262111,196583,131071] ++ hL471
 set_option maxHeartbeats 0 in
 theorem c201 : windowCertificate [] x201 y201 421885 = true := by
   decide +kernel
@@ -5979,8 +6308,8 @@ theorem d201 (C : Ctx P m) : St P x201 y201 421885 → False := by
   apply ofCertificate C c201 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x202 : List ℕ := [262111] ++ hL192
-def y202 : List ℕ := [504991,210943,196583,131071] ++ hL471
+def x202 := [262111] ++ hL192
+def y202 := [504991,210943,196583,131071] ++ hL471
 set_option maxHeartbeats 0 in
 theorem c202 : windowCertificate [] x202 y202 524221 = true := by
   decide +kernel
@@ -5988,8 +6317,8 @@ theorem d202 (C : Ctx P m) : St P x202 y202 524221 → False := by
   apply ofCertificate C c202 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x203 : List ℕ := hL192
-def y203 : List ℕ := [210943,196583,131071] ++ hL471
+def x203 := hL192
+def y203 := [210943,196583,131071] ++ hL471
 set_option maxHeartbeats 0 in
 theorem c203 : windowCertificate [(x202, y202, 524221)] x203 y203 150361 = true := by
   decide +kernel
@@ -6000,8 +6329,8 @@ theorem d203 (C : Ctx P m) : St P x203 y203 150361 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d202 C
 
-def x204 : List ℕ := [108631] ++ hL157
-def y204 : List ℕ := [131063,91463,79103,76367,66047,53147,48767,39551,38183,37591] ++ hL450
+def x204 := [108631] ++ hL157
+def y204 := [131063,91463,79103,76367,66047,53147,48767,39551,38183,37591] ++ hL450
 set_option maxHeartbeats 0 in
 theorem c204 : windowCertificate [] x204 y204 108631 = true := by
   decide +kernel
@@ -6009,8 +6338,8 @@ theorem d204 (C : Ctx P m) : St P x204 y204 108631 → False := by
   apply ofCertificate C c204 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x205 : List ℕ := [131071] ++ hL157
-def y205 : List ℕ := [196583,195071,182927,162947,156971,131063,121951,108631,91463,79103,76367,66047,53147,48767,39551,38183,37591] ++ hL450
+def x205 := [131071] ++ hL157
+def y205 := [196583,195071,182927,162947,156971,131063,121951,108631,91463,79103,76367,66047,53147,48767,39551,38183,37591] ++ hL450
 set_option maxHeartbeats 0 in
 theorem c205 : windowCertificate [] x205 y205 131071 = true := by
   decide +kernel
@@ -6018,8 +6347,8 @@ theorem d205 (C : Ctx P m) : St P x205 y205 131071 → False := by
   apply ofCertificate C c205 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x206 : List ℕ := hL157
-def y206 : List ℕ := [108631,91463,79103,76367,66047,53147,48767,39551,38183,37591] ++ hL450
+def x206 := hL157
+def y206 := [108631,91463,79103,76367,66047,53147,48767,39551,38183,37591] ++ hL450
 set_option maxHeartbeats 0 in
 theorem c206 : windowCertificate [(x205, y205, 131071)] x206 y206 65521 = true := by
   decide +kernel
@@ -6030,8 +6359,8 @@ theorem d206 (C : Ctx P m) : St P x206 y206 65521 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d205 C
 
-def x207 : List ℕ := [786271,524287,131071,24571,9397] ++ hL131
-def y207 : List ℕ := [1048573,907223,786431,757487,566911,528383,504991,225527,210943,79103,66047,53147,49141,39551,33023,26573,18793,13183,11743,9887] ++ hL326
+def x207 := [786271,524287,131071,24571,9397] ++ hL131
+def y207 := [1048573,907223,786431,757487,566911,528383,504991,225527,210943,79103,66047,53147,49141,39551,33023,26573,18793,13183,11743,9887] ++ hL326
 set_option maxHeartbeats 0 in
 theorem c207 : windowCertificate [] x207 y207 786271 = true := by
   decide +kernel
@@ -6039,8 +6368,8 @@ theorem d207 (C : Ctx P m) : St P x207 y207 786271 → False := by
   apply ofCertificate C c207 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x208 : List ℕ := [524287,131071,24571,9397] ++ hL131
-def y208 : List ℕ := [528383,504991,225527,210943,79103,66047,53147,49141,39551,33023,26573,18793,13183,11743,9887] ++ hL326
+def x208 := [524287,131071,24571,9397] ++ hL131
+def y208 := [528383,504991,225527,210943,79103,66047,53147,49141,39551,33023,26573,18793,13183,11743,9887] ++ hL326
 set_option maxHeartbeats 0 in
 theorem c208 : windowCertificate [(x207, y207, 786271)] x208 y208 524287 = true := by
   decide +kernel
@@ -6051,8 +6380,8 @@ theorem d208 (C : Ctx P m) : St P x208 y208 524287 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d207 C
 
-def x209 : List ℕ := [24571,9397] ++ hL131
-def y209 : List ℕ := [79103,66047,53147,49141,39551,33023,26573,18793,13183,11743,9887] ++ hL326
+def x209 := [24571,9397] ++ hL131
+def y209 := [79103,66047,53147,49141,39551,33023,26573,18793,13183,11743,9887] ++ hL326
 set_option maxHeartbeats 0 in
 theorem c209 : windowCertificate [(x208, y208, 524287)] x209 y209 98281 = true := by
   decide +kernel
@@ -6063,8 +6392,8 @@ theorem d209 (C : Ctx P m) : St P x209 y209 98281 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d208 C
 
-def x210 : List ℕ := [1572511,210943,131071,49141,24571,11743] ++ hL131
-def y210 : List ℕ := [49938431,33292033,16776191,16158367,14435327,11184127,8454143,5213891,4849367,4194271,2097023,1265657,1179383,786431,780287,699007,563663,528383,524287,451103,404113,305471,262127,195071,182927,156971,131063,121951,91463,79103,76367,70457,66047,53147,48767,39551,38183,37591,33023,26573,26161,14207,13183] ++ hL354
+def x210 := [1572511,210943,131071,49141,24571,11743] ++ hL131
+def y210 := [49938431,33292033,16776191,16158367,14435327,11184127,8454143,5213891,4849367,4194271,2097023,1265657,1179383,786431,780287,699007,563663,528383,524287,451103,404113,305471,262127,195071,182927,156971,131063,121951,91463,79103,76367,70457,66047,53147,48767,39551,38183,37591,33023,26573,26161,14207,13183] ++ hL354
 set_option maxHeartbeats 0 in
 theorem c210 : windowCertificate [] x210 y210 50320321 = true := by
   decide +kernel
@@ -6072,8 +6401,8 @@ theorem d210 (C : Ctx P m) : St P x210 y210 50320321 → False := by
   apply ofCertificate C c210 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x211 : List ℕ := [67108351,50320351,22368223,2419057,1572511,1048573,699007,524287,131071,49141,24571,11743] ++ hL131
-def y211 : List ℕ := [465567743,310377607,232783871,232229471,134209337,58057367,16776167,6291437,4194271,1179383,786431,731711,566911,563663,528383,451103,404113,305471,262127,210943,195071,182927,156971,131063,121951,91463,79103,76367,70457,66047,53147,48767,39551,38183,37591,33023,26573,26161,14207,13183] ++ hL354
+def x211 := [67108351,50320351,22368223,2419057,1572511,1048573,699007,524287,131071,49141,24571,11743] ++ hL131
+def y211 := [465567743,310377607,232783871,232229471,134209337,58057367,16776167,6291437,4194271,1179383,786431,731711,566911,563663,528383,451103,404113,305471,262127,210943,195071,182927,156971,131063,121951,91463,79103,76367,70457,66047,53147,48767,39551,38183,37591,33023,26573,26161,14207,13183] ++ hL354
 set_option maxHeartbeats 0 in
 theorem c211 : windowCertificate [] x211 y211 536866801 = true := by
   decide +kernel
@@ -6081,8 +6410,8 @@ theorem d211 (C : Ctx P m) : St P x211 y211 536866801 → False := by
   apply ofCertificate C c211 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x212 : List ℕ := [1048573,699007,524287,131071,49141,24571,11743] ++ hL131
-def y212 : List ℕ := [1179383,786431,731711,566911,563663,528383,451103,404113,305471,262127,210943,195071,182927,156971,131063,121951,91463,79103,76367,70457,66047,53147,48767,39551,38183,37591,33023,26573,26161,14207,13183] ++ hL354
+def x212 := [1048573,699007,524287,131071,49141,24571,11743] ++ hL131
+def y212 := [1179383,786431,731711,566911,563663,528383,451103,404113,305471,262127,210943,195071,182927,156971,131063,121951,91463,79103,76367,70457,66047,53147,48767,39551,38183,37591,33023,26573,26161,14207,13183] ++ hL354
 set_option maxHeartbeats 0 in
 theorem c212 : windowCertificate [(x211, y211, 536866801)] x212 y212 1048573 = true := by
   decide +kernel
@@ -6093,8 +6422,8 @@ theorem d212 (C : Ctx P m) : St P x212 y212 1048573 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d211 C
 
-def x213 : List ℕ := [131071,49141,24571,11743] ++ hL131
-def y213 : List ℕ := [451103,404113,305471,262127,210943,195071,182927,156971,131063,121951,91463,79103,76367,70457,66047,53147,48767,39551,38183,37591,33023,26573,26161,14207,13183] ++ hL354
+def x213 := [131071,49141,24571,11743] ++ hL131
+def y213 := [451103,404113,305471,262127,210943,195071,182927,156971,131063,121951,91463,79103,76367,70457,66047,53147,48767,39551,38183,37591,33023,26573,26161,14207,13183] ++ hL354
 set_option maxHeartbeats 0 in
 theorem c213 : windowCertificate [(x212, y212, 1048573)] x213 y213 524281 = true := by
   decide +kernel
@@ -6105,8 +6434,8 @@ theorem d213 (C : Ctx P m) : St P x213 y213 524281 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d212 C
 
-def x214 : List ℕ := [131071,49141,24571,11743] ++ hL131
-def y214 : List ℕ := [195071,182927,156971,131063,121951,91463,79103,76367,70457,66047,53147,48767,39551,38183,37591,33023,26573,26161,14207,13183] ++ hL354
+def x214 := [131071,49141,24571,11743] ++ hL131
+def y214 := [195071,182927,156971,131063,121951,91463,79103,76367,70457,66047,53147,48767,39551,38183,37591,33023,26573,26161,14207,13183] ++ hL354
 set_option maxHeartbeats 0 in
 theorem c214 : windowCertificate [(x210, y210, 50320321), (x213, y213, 524281)] x214 y214 131071 = true := by
   decide +kernel
@@ -6118,8 +6447,8 @@ theorem d214 (C : Ctx P m) : St P x214 y214 131071 → False := by
   · exact d210 C
   · exact d213 C
 
-def x215 : List ℕ := [24571,11743] ++ hL131
-def y215 : List ℕ := [48767,39551,38183,37591,33023,26573,26161,14207,13183] ++ hL354
+def x215 := [24571,11743] ++ hL131
+def y215 := [48767,39551,38183,37591,33023,26573,26161,14207,13183] ++ hL354
 set_option maxHeartbeats 0 in
 theorem c215 : windowCertificate [(x214, y214, 131071)] x215 y215 49141 = true := by
   decide +kernel
@@ -6130,8 +6459,8 @@ theorem d215 (C : Ctx P m) : St P x215 y215 49141 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d214 C
 
-def x216 : List ℕ := [37591,24571,13183] ++ hL131
-def y216 : List ℕ := [66047,49141,33023,14207,11743] ++ hL354
+def x216 := [37591,24571,13183] ++ hL131
+def y216 := [66047,49141,33023,14207,11743] ++ hL354
 set_option maxHeartbeats 0 in
 theorem c216 : windowCertificate [] x216 y216 75181 = true := by
   decide +kernel
@@ -6139,8 +6468,8 @@ theorem d216 (C : Ctx P m) : St P x216 y216 75181 → False := by
   apply ofCertificate C c216 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x217 : List ℕ := [49141,24571,13183] ++ hL131
-def y217 : List ℕ := [76367,66047,48767,38183,37591,33023,14207,11743] ++ hL354
+def x217 := [49141,24571,13183] ++ hL131
+def y217 := [76367,66047,48767,38183,37591,33023,14207,11743] ++ hL354
 set_option maxHeartbeats 0 in
 theorem c217 : windowCertificate [] x217 y217 98281 = true := by
   decide +kernel
@@ -6148,8 +6477,8 @@ theorem d217 (C : Ctx P m) : St P x217 y217 98281 → False := by
   apply ofCertificate C c217 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x218 : List ℕ := hL131
-def y218 : List ℕ := [11743] ++ hL354
+def x218 := hL131
+def y218 := [11743] ++ hL354
 set_option maxHeartbeats 0 in
 theorem c218 : windowCertificate [(x216, y216, 75181), (x217, y217, 98281)] x218 y218 12285 = true := by
   decide +kernel
@@ -6161,8 +6490,8 @@ theorem d218 (C : Ctx P m) : St P x218 y218 12285 → False := by
   · exact d216 C
   · exact d217 C
 
-def x219 : List ℕ := hL131
-def y219 : List ℕ := hL326
+def x219 := hL131
+def y219 := hL326
 set_option maxHeartbeats 0 in
 theorem c219 : windowCertificate [(x209, y209, 98281), (x215, y215, 49141), (x218, y218, 12285)] x219 y219 6143 = true := by
   decide +kernel
@@ -6175,8 +6504,8 @@ theorem d219 (C : Ctx P m) : St P x219 y219 6143 → False := by
   · exact d215 C
   · exact d218 C
 
-def x220 : List ℕ := hL131
-def y220 : List ℕ := hL296
+def x220 := hL131
+def y220 := hL296
 set_option maxHeartbeats 0 in
 theorem c220 : windowCertificate [(x199, y199, 524281), (x200, y200, 524221), (x201, y201, 421885), (x203, y203, 150361), (x204, y204, 108631), (x206, y206, 65521), (x219, y219, 6143)] x220 y220 6143 = true := by
   decide +kernel
@@ -6193,8 +6522,8 @@ theorem d220 (C : Ctx P m) : St P x220 y220 6143 → False := by
   · exact d206 C
   · exact d219 C
 
-def x221 : List ℕ := [131071,113647,26161] ++ hL158
-def y221 : List ℕ := [196583,66047,52321,33023,28411] ++ hL360
+def x221 := [131071,113647,26161] ++ hL158
+def y221 := [196583,66047,52321,33023,28411] ++ hL360
 set_option maxHeartbeats 0 in
 theorem c221 : windowCertificate [] x221 y221 131071 = true := by
   decide +kernel
@@ -6202,8 +6531,8 @@ theorem d221 (C : Ctx P m) : St P x221 y221 131071 → False := by
   apply ofCertificate C c221 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x222 : List ℕ := [26161] ++ hL158
-def y222 : List ℕ := [33023,28411] ++ hL360
+def x222 := [26161] ++ hL158
+def y222 := [33023,28411] ++ hL360
 set_option maxHeartbeats 0 in
 theorem c222 : windowCertificate [(x221, y221, 131071)] x222 y222 52321 = true := by
   decide +kernel
@@ -6214,8 +6543,8 @@ theorem d222 (C : Ctx P m) : St P x222 y222 52321 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d221 C
 
-def x223 : List ℕ := [262111,56821] ++ hL191
-def y223 : List ℕ := [504991,372871,262127,210943,196583,195071,156971,131071,131063,79103,66047] ++ hL435
+def x223 := [262111,56821] ++ hL191
+def y223 := [504991,372871,262127,210943,196583,195071,156971,131071,131063,79103,66047] ++ hL435
 set_option maxHeartbeats 0 in
 theorem c223 : windowCertificate [] x223 y223 524221 = true := by
   decide +kernel
@@ -6223,8 +6552,8 @@ theorem d223 (C : Ctx P m) : St P x223 y223 524221 → False := by
   apply ofCertificate C c223 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x224 : List ℕ := [524287,56821] ++ hL191
-def y224 : List ℕ := [566911,528383,504991,372871,262127,262111,210943,196583,195071,156971,131071,131063,79103,66047] ++ hL435
+def x224 := [524287,56821] ++ hL191
+def y224 := [566911,528383,504991,372871,262127,262111,210943,196583,195071,156971,131071,131063,79103,66047] ++ hL435
 set_option maxHeartbeats 0 in
 theorem c224 : windowCertificate [] x224 y224 524287 = true := by
   decide +kernel
@@ -6232,8 +6561,8 @@ theorem d224 (C : Ctx P m) : St P x224 y224 524287 → False := by
   apply ofCertificate C c224 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x225 : List ℕ := [56821] ++ hL191
-def y225 : List ℕ := [262127,262111,210943,196583,195071,156971,131071,131063,79103,66047] ++ hL435
+def x225 := [56821] ++ hL191
+def y225 := [262127,262111,210943,196583,195071,156971,131071,131063,79103,66047] ++ hL435
 set_option maxHeartbeats 0 in
 theorem c225 : windowCertificate [(x224, y224, 524287)] x225 y225 227281 = true := by
   decide +kernel
@@ -6244,8 +6573,8 @@ theorem d225 (C : Ctx P m) : St P x225 y225 227281 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d224 C
 
-def x226 : List ℕ := [262111,210943,131071] ++ hL191
-def y226 : List ℕ := [340931,262127,196583,195071,156971,131063,79103,66047,56821] ++ hL435
+def x226 := [262111,210943,131071] ++ hL191
+def y226 := [340931,262127,196583,195071,156971,131063,79103,66047,56821] ++ hL435
 set_option maxHeartbeats 0 in
 theorem c226 : windowCertificate [] x226 y226 262111 = true := by
   decide +kernel
@@ -6253,8 +6582,8 @@ theorem d226 (C : Ctx P m) : St P x226 y226 262111 → False := by
   apply ofCertificate C c226 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x227 : List ℕ := [262111,131071] ++ hL191
-def y227 : List ℕ := [340931,262127,210943,196583,195071,156971,131063,79103,66047,56821] ++ hL435
+def x227 := [262111,131071] ++ hL191
+def y227 := [340931,262127,210943,196583,195071,156971,131063,79103,66047,56821] ++ hL435
 set_option maxHeartbeats 0 in
 theorem c227 : windowCertificate [] x227 y227 262111 = true := by
   decide +kernel
@@ -6262,8 +6591,8 @@ theorem d227 (C : Ctx P m) : St P x227 y227 262111 → False := by
   apply ofCertificate C c227 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x228 : List ℕ := [131071] ++ hL191
-def y228 : List ℕ := [196583,195071,156971,131063,79103,66047,56821] ++ hL435
+def x228 := [131071] ++ hL191
+def y228 := [196583,195071,156971,131063,79103,66047,56821] ++ hL435
 set_option maxHeartbeats 0 in
 theorem c228 : windowCertificate [(x226, y226, 262111), (x227, y227, 262111)] x228 y228 131071 = true := by
   decide +kernel
@@ -6275,8 +6604,8 @@ theorem d228 (C : Ctx P m) : St P x228 y228 131071 → False := by
   · exact d226 C
   · exact d227 C
 
-def x229 : List ℕ := [210943] ++ hL191
-def y229 : List ℕ := [196583,195071,156971,131071,131063,79103,66047,56821] ++ hL435
+def x229 := [210943] ++ hL191
+def y229 := [196583,195071,156971,131071,131063,79103,66047,56821] ++ hL435
 set_option maxHeartbeats 0 in
 theorem c229 : windowCertificate [] x229 y229 210943 = true := by
   decide +kernel
@@ -6284,8 +6613,8 @@ theorem d229 (C : Ctx P m) : St P x229 y229 210943 → False := by
   apply ofCertificate C c229 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x230 : List ℕ := hL191
-def y230 : List ℕ := hL435
+def x230 := hL191
+def y230 := hL435
 set_option maxHeartbeats 0 in
 theorem c230 : windowCertificate [(x223, y223, 524221), (x225, y225, 227281), (x228, y228, 131071), (x229, y229, 210943)] x230 y230 56821 = true := by
   decide +kernel
@@ -6299,8 +6628,8 @@ theorem d230 (C : Ctx P m) : St P x230 y230 56821 → False := by
   · exact d228 C
   · exact d229 C
 
-def x231 : List ℕ := [11743] ++ hL132
-def y231 : List ℕ := [9887,8807,8191] ++ hL295
+def x231 := [11743] ++ hL132
+def y231 := [9887,8807,8191] ++ hL295
 set_option maxHeartbeats 0 in
 theorem c231 : windowCertificate [] x231 y231 11743 = true := by
   decide +kernel
@@ -6308,8 +6637,8 @@ theorem d231 (C : Ctx P m) : St P x231 y231 11743 → False := by
   apply ofCertificate C c231 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x232 : List ℕ := [524287,15241] ++ hL159
-def y232 : List ℕ := [845567,786431,780287,757487,731567,699007,589751,528383,504991,393191,372871,294911,284057,262127,262111,196583,195071,131071,131063,98297,73727,66047,48767,33023,26423,24767,18287,16381] ++ hL331
+def x232 := [524287,15241] ++ hL159
+def y232 := [845567,786431,780287,757487,731567,699007,589751,528383,504991,393191,372871,294911,284057,262127,262111,196583,195071,131071,131063,98297,73727,66047,48767,33023,26423,24767,18287,16381] ++ hL331
 set_option maxHeartbeats 0 in
 theorem c232 : windowCertificate [] x232 y232 524287 = true := by
   decide +kernel
@@ -6317,8 +6646,8 @@ theorem d232 (C : Ctx P m) : St P x232 y232 524287 → False := by
   apply ofCertificate C c232 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x233 : List ℕ := [15241] ++ hL159
-def y233 : List ℕ := [504991,393191,372871,294911,284057,262127,262111,196583,195071,131071,131063,98297,73727,66047,48767,33023,26423,24767,18287,16381] ++ hL331
+def x233 := [15241] ++ hL159
+def y233 := [504991,393191,372871,294911,284057,262127,262111,196583,195071,131071,131063,98297,73727,66047,48767,33023,26423,24767,18287,16381] ++ hL331
 set_option maxHeartbeats 0 in
 theorem c233 : windowCertificate [(x232, y232, 524287)] x233 y233 487681 = true := by
   decide +kernel
@@ -6329,8 +6658,8 @@ theorem d233 (C : Ctx P m) : St P x233 y233 487681 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d232 C
 
-def x234 : List ℕ := [131071] ++ hL188
-def y234 : List ℕ := [36070961,33548287,33292033,32319487,31459487,26846783,25362431,25164287,23411711,18874367,16781441,16776191,13423391,12678893,12482321,11184127,8779391,8454143,6059903,5852927,4681727,4226297,4194271,3901951,3382271,2272463,2194847,2097023,2019967,1136231,1097423,845567,786431,780287,757487,699007,528383,524287,504991,393191,393143,372871,294911,284057,262127,243871,195071,137177] ++ hL452
+def x234 := [131071] ++ hL188
+def y234 := [36070961,33548287,33292033,32319487,31459487,26846783,25362431,25164287,23411711,18874367,16781441,16776191,13423391,12678893,12482321,11184127,8779391,8454143,6059903,5852927,4681727,4226297,4194271,3901951,3382271,2272463,2194847,2097023,2019967,1136231,1097423,845567,786431,780287,757487,699007,528383,524287,504991,393191,393143,372871,294911,284057,262127,243871,195071,137177] ++ hL452
 set_option maxHeartbeats 0 in
 theorem c234 : windowCertificate [] x234 y234 33553921 = true := by
   decide +kernel
@@ -6338,8 +6667,8 @@ theorem d234 (C : Ctx P m) : St P x234 y234 33553921 → False := by
   apply ofCertificate C c234 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x235 : List ℕ := [131071] ++ hL188
-def y235 : List ℕ := [33292033,32319487,31459487,26846783,25362431,25164287,23411711,18874367,16781441,16776191,13423391,12678893,12482321,11184127,8779391,8454143,6059903,5852927,4681727,4226297,4194271,3901951,3382271,2272463,2194847,2097023,2019967,1136231,1097423,845567,786431,780287,757487,699007,528383,524287,504991,393191,393143,372871,294911,284057,262127,243871,195071,137177] ++ hL452
+def x235 := [131071] ++ hL188
+def y235 := [33292033,32319487,31459487,26846783,25362431,25164287,23411711,18874367,16781441,16776191,13423391,12678893,12482321,11184127,8779391,8454143,6059903,5852927,4681727,4226297,4194271,3901951,3382271,2272463,2194847,2097023,2019967,1136231,1097423,845567,786431,780287,757487,699007,528383,524287,504991,393191,393143,372871,294911,284057,262127,243871,195071,137177] ++ hL452
 set_option maxHeartbeats 0 in
 theorem c235 : windowCertificate [(x234, y234, 33553921)] x235 y235 16776961 = true := by
   decide +kernel
@@ -6350,8 +6679,8 @@ theorem d235 (C : Ctx P m) : St P x235 y235 16776961 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d234 C
 
-def x236 : List ℕ := [131071] ++ hL188
-def y236 : List ℕ := [18874367,16781441,16776191,13423391,12678893,12482321,11184127,8779391,8454143,6059903,5852927,4681727,4226297,4194271,3901951,3382271,2272463,2194847,2097023,2019967,1136231,1097423,845567,786431,780287,757487,699007,528383,524287,504991,393191,393143,372871,294911,284057,262127,243871,195071,137177] ++ hL452
+def x236 := [131071] ++ hL188
+def y236 := [18874367,16781441,16776191,13423391,12678893,12482321,11184127,8779391,8454143,6059903,5852927,4681727,4226297,4194271,3901951,3382271,2272463,2194847,2097023,2019967,1136231,1097423,845567,786431,780287,757487,699007,528383,524287,504991,393191,393143,372871,294911,284057,262127,243871,195071,137177] ++ hL452
 set_option maxHeartbeats 0 in
 theorem c236 : windowCertificate [(x235, y235, 16776961)] x236 y236 16776961 = true := by
   decide +kernel
@@ -6362,8 +6691,8 @@ theorem d236 (C : Ctx P m) : St P x236 y236 16776961 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d235 C
 
-def x237 : List ℕ := [524287,243871] ++ hL188
-def y237 : List ℕ := [780287,757487,699007,528383,504991,487741,393191,393143,372871,294911,284057,262127,195071,137177,131071] ++ hL452
+def x237 := [524287,243871] ++ hL188
+def y237 := [780287,757487,699007,528383,504991,487741,393191,393143,372871,294911,284057,262127,195071,137177,131071] ++ hL452
 set_option maxHeartbeats 0 in
 theorem c237 : windowCertificate [] x237 y237 524287 = true := by
   decide +kernel
@@ -6371,8 +6700,8 @@ theorem d237 (C : Ctx P m) : St P x237 y237 524287 → False := by
   apply ofCertificate C c237 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x238 : List ℕ := [243871] ++ hL188
-def y238 : List ℕ := [504991,487741,393191,393143,372871,294911,284057,262127,195071,137177,131071] ++ hL452
+def x238 := [243871] ++ hL188
+def y238 := [504991,487741,393191,393143,372871,294911,284057,262127,195071,137177,131071] ++ hL452
 set_option maxHeartbeats 0 in
 theorem c238 : windowCertificate [(x237, y237, 524287)] x238 y238 487741 = true := by
   decide +kernel
@@ -6383,8 +6712,8 @@ theorem d238 (C : Ctx P m) : St P x238 y238 487741 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d237 C
 
-def x239 : List ℕ := hL188
-def y239 : List ℕ := [372871,294911,284057,262127,243871,195071,137177,131071] ++ hL452
+def x239 := hL188
+def y239 := [372871,294911,284057,262127,243871,195071,137177,131071] ++ hL452
 set_option maxHeartbeats 0 in
 theorem c239 : windowCertificate [] x239 y239 262081 = true := by
   decide +kernel
@@ -6392,8 +6721,8 @@ theorem d239 (C : Ctx P m) : St P x239 y239 262081 → False := by
   apply ofCertificate C c239 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x240 : List ℕ := hL188
-def y240 : List ℕ := [294911,284057,262127,243871,195071,137177,131071] ++ hL452
+def x240 := hL188
+def y240 := [294911,284057,262127,243871,195071,137177,131071] ++ hL452
 set_option maxHeartbeats 0 in
 theorem c240 : windowCertificate [(x239, y239, 262081)] x240 y240 262081 = true := by
   decide +kernel
@@ -6404,8 +6733,8 @@ theorem d240 (C : Ctx P m) : St P x240 y240 262081 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d239 C
 
-def x241 : List ℕ := hL188
-def y241 : List ℕ := [137177,131071] ++ hL452
+def x241 := hL188
+def y241 := [137177,131071] ++ hL452
 set_option maxHeartbeats 0 in
 theorem c241 : windowCertificate [(x238, y238, 487741), (x240, y240, 262081)] x241 y241 131041 = true := by
   decide +kernel
@@ -6417,8 +6746,8 @@ theorem d241 (C : Ctx P m) : St P x241 y241 131041 → False := by
   · exact d238 C
   · exact d240 C
 
-def x242 : List ℕ := hL159
-def y242 : List ℕ := [26423,24767,18287,16381] ++ hL347
+def x242 := hL159
+def y242 := [26423,24767,18287,16381] ++ hL347
 set_option maxHeartbeats 0 in
 theorem c242 : windowCertificate [] x242 y242 32761 = true := by
   decide +kernel
@@ -6426,8 +6755,8 @@ theorem d242 (C : Ctx P m) : St P x242 y242 32761 → False := by
   apply ofCertificate C c242 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x243 : List ℕ := hL133
-def y243 : List ℕ := [8807,8191] ++ hL304
+def x243 := hL133
+def y243 := [8807,8191] ++ hL304
 set_option maxHeartbeats 0 in
 theorem c243 : windowCertificate [] x243 y243 7621 = true := by
   decide +kernel
@@ -6435,8 +6764,8 @@ theorem d243 (C : Ctx P m) : St P x243 y243 7621 → False := by
   apply ofCertificate C c243 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x244 : List ℕ := hL133
-def y244 : List ℕ := hL304
+def x244 := hL133
+def y244 := hL304
 set_option maxHeartbeats 0 in
 theorem c244 : windowCertificate [(x233, y233, 487681), (x236, y236, 16776961), (x241, y241, 131041), (x242, y242, 32761), (x243, y243, 7621)] x244 y244 7621 = true := by
   decide +kernel
@@ -6451,8 +6780,8 @@ theorem d244 (C : Ctx P m) : St P x244 y244 7621 → False := by
   · exact d242 C
   · exact d243 C
 
-def x245 : List ℕ := [524287,131071,13183] ++ hL160
-def y245 : List ℕ := [3401213,3348481,3145721,2097023,1048573,1048447,786431,780287,699007,528383,451103,404113,316391,305471,262127,262111,196583,195071,131063,105683,76367,66047,48767,38183,37591,35227,33023,16381,14207] ++ hL343
+def x245 := [524287,131071,13183] ++ hL160
+def y245 := [3401213,3348481,3145721,2097023,1048573,1048447,786431,780287,699007,528383,451103,404113,316391,305471,262127,262111,196583,195071,131063,105683,76367,66047,48767,38183,37591,35227,33023,16381,14207] ++ hL343
 set_option maxHeartbeats 0 in
 theorem c245 : windowCertificate [] x245 y245 2097145 = true := by
   decide +kernel
@@ -6460,8 +6789,8 @@ theorem d245 (C : Ctx P m) : St P x245 y245 2097145 → False := by
   apply ofCertificate C c245 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x246 : List ℕ := [524287,131071,13183] ++ hL160
-def y246 : List ℕ := [786431,780287,699007,528383,451103,404113,316391,305471,262127,262111,196583,195071,131063,105683,76367,66047,48767,38183,37591,35227,33023,16381,14207] ++ hL343
+def x246 := [524287,131071,13183] ++ hL160
+def y246 := [786431,780287,699007,528383,451103,404113,316391,305471,262127,262111,196583,195071,131063,105683,76367,66047,48767,38183,37591,35227,33023,16381,14207] ++ hL343
 set_option maxHeartbeats 0 in
 theorem c246 : windowCertificate [(x245, y245, 2097145)] x246 y246 524287 = true := by
   decide +kernel
@@ -6472,8 +6801,8 @@ theorem d246 (C : Ctx P m) : St P x246 y246 524287 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d245 C
 
-def x247 : List ℕ := [131071,13183] ++ hL160
-def y247 : List ℕ := [528383,524287,451103,404113,316391,305471,262127,262111,196583,195071,131063,105683,76367,66047,48767,38183,37591,35227,33023,16381,14207] ++ hL343
+def x247 := [131071,13183] ++ hL160
+def y247 := [528383,524287,451103,404113,316391,305471,262127,262111,196583,195071,131063,105683,76367,66047,48767,38183,37591,35227,33023,16381,14207] ++ hL343
 set_option maxHeartbeats 0 in
 theorem c247 : windowCertificate [] x247 y247 524281 = true := by
   decide +kernel
@@ -6481,8 +6810,8 @@ theorem d247 (C : Ctx P m) : St P x247 y247 524281 → False := by
   apply ofCertificate C c247 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x248 : List ℕ := [13183] ++ hL160
-def y248 : List ℕ := [196583,195071,131071,131063,105683,76367,66047,48767,38183,37591,35227,33023,16381,14207] ++ hL343
+def x248 := [13183] ++ hL160
+def y248 := [196583,195071,131071,131063,105683,76367,66047,48767,38183,37591,35227,33023,16381,14207] ++ hL343
 set_option maxHeartbeats 0 in
 theorem c248 : windowCertificate [] x248 y248 210913 = true := by
   decide +kernel
@@ -6490,8 +6819,8 @@ theorem d248 (C : Ctx P m) : St P x248 y248 210913 → False := by
   apply ofCertificate C c248 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x249 : List ℕ := [1048447,524287,210943,131071,75181,37591,35227] ++ hL160
-def y249 : List ℕ := [845447,786431,528383,262111,196583,79103,66047,53147,39551,33023,26573,26161,16381,14207,13183] ++ hL343
+def x249 := [1048447,524287,210943,131071,75181,37591,35227] ++ hL160
+def y249 := [845447,786431,528383,262111,196583,79103,66047,53147,39551,33023,26573,26161,16381,14207,13183] ++ hL343
 set_option maxHeartbeats 0 in
 theorem c249 : windowCertificate [] x249 y249 1048447 = true := by
   decide +kernel
@@ -6499,8 +6828,8 @@ theorem d249 (C : Ctx P m) : St P x249 y249 1048447 → False := by
   apply ofCertificate C c249 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x250 : List ℕ := [210943,131071,75181,37591,35227] ++ hL160
-def y250 : List ℕ := [196583,79103,66047,53147,39551,33023,26573,26161,16381,14207,13183] ++ hL343
+def x250 := [210943,131071,75181,37591,35227] ++ hL160
+def y250 := [196583,79103,66047,53147,39551,33023,26573,26161,16381,14207,13183] ++ hL343
 set_option maxHeartbeats 0 in
 theorem c250 : windowCertificate [(x249, y249, 1048447)] x250 y250 210943 = true := by
   decide +kernel
@@ -6511,8 +6840,8 @@ theorem d250 (C : Ctx P m) : St P x250 y250 210943 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d249 C
 
-def x251 : List ℕ := [524287,524221,262111,131071,75181,37591,35227] ++ hL160
-def y251 : List ℕ := [528383,210943,196583,79103,66047,53147,39551,33023,26573,26161,16381,14207,13183] ++ hL343
+def x251 := [524287,524221,262111,131071,75181,37591,35227] ++ hL160
+def y251 := [528383,210943,196583,79103,66047,53147,39551,33023,26573,26161,16381,14207,13183] ++ hL343
 set_option maxHeartbeats 0 in
 theorem c251 : windowCertificate [] x251 y251 524287 = true := by
   decide +kernel
@@ -6520,8 +6849,8 @@ theorem d251 (C : Ctx P m) : St P x251 y251 524287 → False := by
   apply ofCertificate C c251 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x252 : List ℕ := [131071,75181,37591,35227] ++ hL160
-def y252 : List ℕ := [210943,196583,79103,66047,53147,39551,33023,26573,26161,16381,14207,13183] ++ hL343
+def x252 := [131071,75181,37591,35227] ++ hL160
+def y252 := [210943,196583,79103,66047,53147,39551,33023,26573,26161,16381,14207,13183] ++ hL343
 set_option maxHeartbeats 0 in
 theorem c252 : windowCertificate [(x251, y251, 524287)] x252 y252 131071 = true := by
   decide +kernel
@@ -6532,8 +6861,8 @@ theorem d252 (C : Ctx P m) : St P x252 y252 131071 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d251 C
 
-def x253 : List ℕ := [37591,35227] ++ hL160
-def y253 : List ℕ := [66047,53147,39551,33023,26573,26161,16381,14207,13183] ++ hL343
+def x253 := [37591,35227] ++ hL160
+def y253 := [66047,53147,39551,33023,26573,26161,16381,14207,13183] ++ hL343
 set_option maxHeartbeats 0 in
 theorem c253 : windowCertificate [(x250, y250, 210943), (x252, y252, 131071)] x253 y253 75181 = true := by
   decide +kernel
@@ -6545,8 +6874,8 @@ theorem d253 (C : Ctx P m) : St P x253 y253 75181 → False := by
   · exact d250 C
   · exact d252 C
 
-def x254 : List ℕ := hL160
-def y254 : List ℕ := [16381,14207,13183] ++ hL343
+def x254 := hL160
+def y254 := [16381,14207,13183] ++ hL343
 set_option maxHeartbeats 0 in
 theorem c254 : windowCertificate [(x253, y253, 75181)] x254 y254 17613 = true := by
   decide +kernel
@@ -6557,8 +6886,8 @@ theorem d254 (C : Ctx P m) : St P x254 y254 17613 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d253 C
 
-def x255 : List ℕ := [131071,11743] ++ hL162
-def y255 : List ℕ := [1935781,1048447,786431,589751,566911,563663,528383,524287,294911,262111,225527,211373,210943,196583,79103,73727,70457,66047,53147,39551,33023,29663,26573,24767,18793,16381,14831,13183] ++ hL341
+def x255 := [131071,11743] ++ hL162
+def y255 := [1935781,1048447,786431,589751,566911,563663,528383,524287,294911,262111,225527,211373,210943,196583,79103,73727,70457,66047,53147,39551,33023,29663,26573,24767,18793,16381,14831,13183] ++ hL341
 set_option maxHeartbeats 0 in
 theorem c255 : windowCertificate [] x255 y255 2097121 = true := by
   decide +kernel
@@ -6566,8 +6895,8 @@ theorem d255 (C : Ctx P m) : St P x255 y255 2097121 → False := by
   apply ofCertificate C c255 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x256 : List ℕ := [524287,210943,11743] ++ hL162
-def y256 : List ℕ := [589751,563663,528383,294911,262111,225527,211373,196583,131071,79103,73727,70457,66047,53147,39551,33023,29663,26573,24767,18793,16381,14831,13183] ++ hL341
+def x256 := [524287,210943,11743] ++ hL162
+def y256 := [589751,563663,528383,294911,262111,225527,211373,196583,131071,79103,73727,70457,66047,53147,39551,33023,29663,26573,24767,18793,16381,14831,13183] ++ hL341
 set_option maxHeartbeats 0 in
 theorem c256 : windowCertificate [] x256 y256 524287 = true := by
   decide +kernel
@@ -6575,8 +6904,8 @@ theorem d256 (C : Ctx P m) : St P x256 y256 524287 → False := by
   apply ofCertificate C c256 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x257 : List ℕ := [262111,11743] ++ hL162
-def y257 : List ℕ := [524221,294911,225527,211373,210943,196583,131071,79103,73727,70457,66047,53147,39551,33023,29663,26573,24767,18793,16381,14831,13183] ++ hL341
+def x257 := [262111,11743] ++ hL162
+def y257 := [524221,294911,225527,211373,210943,196583,131071,79103,73727,70457,66047,53147,39551,33023,29663,26573,24767,18793,16381,14831,13183] ++ hL341
 set_option maxHeartbeats 0 in
 theorem c257 : windowCertificate [] x257 y257 524221 = true := by
   decide +kernel
@@ -6584,8 +6913,8 @@ theorem d257 (C : Ctx P m) : St P x257 y257 524221 → False := by
   apply ofCertificate C c257 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x258 : List ℕ := [524287,11743] ++ hL162
-def y258 : List ℕ := [528383,294911,262111,225527,211373,210943,196583,131071,79103,73727,70457,66047,53147,39551,33023,29663,26573,24767,18793,16381,14831,13183] ++ hL341
+def x258 := [524287,11743] ++ hL162
+def y258 := [528383,294911,262111,225527,211373,210943,196583,131071,79103,73727,70457,66047,53147,39551,33023,29663,26573,24767,18793,16381,14831,13183] ++ hL341
 set_option maxHeartbeats 0 in
 theorem c258 : windowCertificate [] x258 y258 524287 = true := by
   decide +kernel
@@ -6593,8 +6922,8 @@ theorem d258 (C : Ctx P m) : St P x258 y258 524287 → False := by
   apply ofCertificate C c258 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x259 : List ℕ := [11743] ++ hL162
-def y259 : List ℕ := [225527,211373,210943,196583,131071,79103,73727,70457,66047,53147,39551,33023,29663,26573,24767,18793,16381,14831,13183] ++ hL341
+def x259 := [11743] ++ hL162
+def y259 := [225527,211373,210943,196583,131071,79103,73727,70457,66047,53147,39551,33023,29663,26573,24767,18793,16381,14831,13183] ++ hL341
 set_option maxHeartbeats 0 in
 theorem c259 : windowCertificate [(x257, y257, 524221), (x258, y258, 524287)] x259 y259 187873 = true := by
   decide +kernel
@@ -6606,8 +6935,8 @@ theorem d259 (C : Ctx P m) : St P x259 y259 187873 → False := by
   · exact d257 C
   · exact d258 C
 
-def x260 : List ℕ := [11743] ++ hL162
-def y260 : List ℕ := [131071,79103,73727,70457,66047,53147,39551,33023,29663,26573,24767,18793,16381,14831,13183] ++ hL341
+def x260 := [11743] ++ hL162
+def y260 := [131071,79103,73727,70457,66047,53147,39551,33023,29663,26573,24767,18793,16381,14831,13183] ++ hL341
 set_option maxHeartbeats 0 in
 theorem c260 : windowCertificate [(x256, y256, 524287), (x259, y259, 187873)] x260 y260 187873 = true := by
   decide +kernel
@@ -6619,8 +6948,8 @@ theorem d260 (C : Ctx P m) : St P x260 y260 187873 → False := by
   · exact d256 C
   · exact d259 C
 
-def x261 : List ℕ := [504991,262111,131071,13183] ++ hL162
-def y261 : List ℕ := [316391,294911,284057,225527,196583,73727,66047,33023,26423,24767,18793,16381] ++ hL356
+def x261 := [504991,262111,131071,13183] ++ hL162
+def y261 := [316391,294911,284057,225527,196583,73727,66047,33023,26423,24767,18793,16381] ++ hL356
 set_option maxHeartbeats 0 in
 theorem c261 : windowCertificate [] x261 y261 504991 = true := by
   decide +kernel
@@ -6628,8 +6957,8 @@ theorem d261 (C : Ctx P m) : St P x261 y261 504991 → False := by
   apply ofCertificate C c261 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x262 : List ℕ := [524287,524221,262111,131071,13183] ++ hL162
-def y262 : List ℕ := [757487,528383,504991,316391,294911,284057,225527,196583,73727,66047,33023,26423,24767,18793,16381] ++ hL356
+def x262 := [524287,524221,262111,131071,13183] ++ hL162
+def y262 := [757487,528383,504991,316391,294911,284057,225527,196583,73727,66047,33023,26423,24767,18793,16381] ++ hL356
 set_option maxHeartbeats 0 in
 theorem c262 : windowCertificate [] x262 y262 524287 = true := by
   decide +kernel
@@ -6637,8 +6966,8 @@ theorem d262 (C : Ctx P m) : St P x262 y262 524287 → False := by
   apply ofCertificate C c262 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x263 : List ℕ := [262111,131071,13183] ++ hL162
-def y263 : List ℕ := [504991,316391,294911,284057,225527,196583,73727,66047,33023,26423,24767,18793,16381] ++ hL356
+def x263 := [262111,131071,13183] ++ hL162
+def y263 := [504991,316391,294911,284057,225527,196583,73727,66047,33023,26423,24767,18793,16381] ++ hL356
 set_option maxHeartbeats 0 in
 theorem c263 : windowCertificate [(x262, y262, 524287)] x263 y263 524221 = true := by
   decide +kernel
@@ -6649,8 +6978,8 @@ theorem d263 (C : Ctx P m) : St P x263 y263 524221 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d262 C
 
-def x264 : List ℕ := [131071,13183] ++ hL162
-def y264 : List ℕ := [316391,294911,284057,262111,225527,196583,73727,66047,33023,26423,24767,18793,16381] ++ hL356
+def x264 := [131071,13183] ++ hL162
+def y264 := [316391,294911,284057,262111,225527,196583,73727,66047,33023,26423,24767,18793,16381] ++ hL356
 set_option maxHeartbeats 0 in
 theorem c264 : windowCertificate [] x264 y264 262141 = true := by
   decide +kernel
@@ -6658,8 +6987,8 @@ theorem d264 (C : Ctx P m) : St P x264 y264 262141 → False := by
   apply ofCertificate C c264 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x265 : List ℕ := [131071,13183] ++ hL162
-def y265 : List ℕ := [225527,196583,73727,66047,33023,26423,24767,18793,16381] ++ hL356
+def x265 := [131071,13183] ++ hL162
+def y265 := [225527,196583,73727,66047,33023,26423,24767,18793,16381] ++ hL356
 set_option maxHeartbeats 0 in
 theorem c265 : windowCertificate [(x261, y261, 504991), (x263, y263, 524221), (x264, y264, 262141)] x265 y265 131071 = true := by
   decide +kernel
@@ -6672,8 +7001,8 @@ theorem d265 (C : Ctx P m) : St P x265 y265 131071 → False := by
   · exact d263 C
   · exact d264 C
 
-def x266 : List ℕ := [131071,13183] ++ hL162
-def y266 : List ℕ := [73727,66047,33023,26423,24767,18793,16381] ++ hL356
+def x266 := [131071,13183] ++ hL162
+def y266 := [73727,66047,33023,26423,24767,18793,16381] ++ hL356
 set_option maxHeartbeats 0 in
 theorem c266 : windowCertificate [(x265, y265, 131071)] x266 y266 131071 = true := by
   decide +kernel
@@ -6684,8 +7013,8 @@ theorem d266 (C : Ctx P m) : St P x266 y266 131071 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d265 C
 
-def x267 : List ℕ := [13183] ++ hL162
-def y267 : List ℕ := [33023,26423,24767,18793,16381] ++ hL356
+def x267 := [13183] ++ hL162
+def y267 := [33023,26423,24767,18793,16381] ++ hL356
 set_option maxHeartbeats 0 in
 theorem c267 : windowCertificate [(x266, y266, 131071)] x267 y267 52729 = true := by
   decide +kernel
@@ -6696,8 +7025,8 @@ theorem d267 (C : Ctx P m) : St P x267 y267 52729 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d266 C
 
-def x268 : List ℕ := [16381] ++ hL162
-def y268 : List ℕ := [53147,39551,33023,29663,26573,26423,24767,18793] ++ hL386
+def x268 := [16381] ++ hL162
+def y268 := [53147,39551,33023,29663,26573,26423,24767,18793] ++ hL386
 set_option maxHeartbeats 0 in
 theorem c268 : windowCertificate [] x268 y268 65521 = true := by
   decide +kernel
@@ -6705,8 +7034,8 @@ theorem d268 (C : Ctx P m) : St P x268 y268 65521 → False := by
   apply ofCertificate C c268 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x269 : List ℕ := [2113471,524287,131071,33023] ++ hL190
-def y269 : List ℕ := [54001663,40496303,36077567,18036581,16907767,16777183,14515583,6749383,4194271,3145721,1209631,1048573,1048447,907223,792551,786431,262111,210943,196583,150343,112757,79103,39551] ++ hL441
+def x269 := [2113471,524287,131071,33023] ++ hL190
+def y269 := [54001663,40496303,36077567,18036581,16907767,16777183,14515583,6749383,4194271,3145721,1209631,1048573,1048447,907223,792551,786431,262111,210943,196583,150343,112757,79103,39551] ++ hL441
 set_option maxHeartbeats 0 in
 theorem c269 : windowCertificate [] x269 y269 33815521 = true := by
   decide +kernel
@@ -6714,8 +7043,8 @@ theorem d269 (C : Ctx P m) : St P x269 y269 33815521 → False := by
   apply ofCertificate C c269 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x270 : List ℕ := [524287,131071,33023] ++ hL190
-def y270 : List ℕ := [1209631,1048573,1048447,907223,792551,786431,262111,210943,196583,150343,112757,79103,39551] ++ hL441
+def x270 := [524287,131071,33023] ++ hL190
+def y270 := [1209631,1048573,1048447,907223,792551,786431,262111,210943,196583,150343,112757,79103,39551] ++ hL441
 set_option maxHeartbeats 0 in
 theorem c270 : windowCertificate [(x269, y269, 33815521)] x270 y270 2097145 = true := by
   decide +kernel
@@ -6726,8 +7055,8 @@ theorem d270 (C : Ctx P m) : St P x270 y270 2097145 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d269 C
 
-def x271 : List ℕ := [524287,150343,33023] ++ hL190
-def y271 : List ℕ := [1048573,1048447,907223,792551,786431,262111,210943,196583,131071,112757,79103,39551] ++ hL441
+def x271 := [524287,150343,33023] ++ hL190
+def y271 := [1048573,1048447,907223,792551,786431,262111,210943,196583,131071,112757,79103,39551] ++ hL441
 set_option maxHeartbeats 0 in
 theorem c271 : windowCertificate [] x271 y271 1048573 = true := by
   decide +kernel
@@ -6735,8 +7064,8 @@ theorem d271 (C : Ctx P m) : St P x271 y271 1048573 → False := by
   apply ofCertificate C c271 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x272 : List ℕ := [150343,33023] ++ hL190
-def y272 : List ℕ := [262111,210943,196583,131071,112757,79103,39551] ++ hL441
+def x272 := [150343,33023] ++ hL190
+def y272 := [262111,210943,196583,131071,112757,79103,39551] ++ hL441
 set_option maxHeartbeats 0 in
 theorem c272 : windowCertificate [(x271, y271, 1048573)] x272 y272 300685 = true := by
   decide +kernel
@@ -6747,8 +7076,8 @@ theorem d272 (C : Ctx P m) : St P x272 y272 300685 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d271 C
 
-def x273 : List ℕ := [33023] ++ hL190
-def y273 : List ℕ := [112757,79103,39551] ++ hL441
+def x273 := [33023] ++ hL190
+def y273 := [112757,79103,39551] ++ hL441
 set_option maxHeartbeats 0 in
 theorem c273 : windowCertificate [(x270, y270, 2097145), (x272, y272, 300685)] x273 y273 66045 = true := by
   decide +kernel
@@ -6760,8 +7089,8 @@ theorem d273 (C : Ctx P m) : St P x273 y273 66045 → False := by
   · exact d270 C
   · exact d272 C
 
-def x274 : List ℕ := [39551] ++ hL190
-def y274 : List ℕ := [131071,112757,66047] ++ hL449
+def x274 := [39551] ++ hL190
+def y274 := [131071,112757,66047] ++ hL449
 set_option maxHeartbeats 0 in
 theorem c274 : windowCertificate [] x274 y274 79101 = true := by
   decide +kernel
@@ -6769,8 +7098,8 @@ theorem d274 (C : Ctx P m) : St P x274 y274 79101 → False := by
   apply ofCertificate C c274 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x275 : List ℕ := [150343,131071,53147] ++ hL190
-def y275 : List ℕ := [212587,196583,112757,39551] ++ hL449
+def x275 := [150343,131071,53147] ++ hL190
+def y275 := [212587,196583,112757,39551] ++ hL449
 set_option maxHeartbeats 0 in
 theorem c275 : windowCertificate [] x275 y275 150343 = true := by
   decide +kernel
@@ -6778,8 +7107,8 @@ theorem d275 (C : Ctx P m) : St P x275 y275 150343 → False := by
   apply ofCertificate C c275 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x276 : List ℕ := [53147] ++ hL190
-def y276 : List ℕ := [112757,39551] ++ hL449
+def x276 := [53147] ++ hL190
+def y276 := [112757,39551] ++ hL449
 set_option maxHeartbeats 0 in
 theorem c276 : windowCertificate [(x275, y275, 150343)] x276 y276 106293 = true := by
   decide +kernel
@@ -6790,8 +7119,8 @@ theorem d276 (C : Ctx P m) : St P x276 y276 106293 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d275 C
 
-def x277 : List ℕ := [150343,131071,66047] ++ hL190
-def y277 : List ℕ := [196583,112757,79103,53147,39551] ++ hL449
+def x277 := [150343,131071,66047] ++ hL190
+def y277 := [196583,112757,79103,53147,39551] ++ hL449
 set_option maxHeartbeats 0 in
 theorem c277 : windowCertificate [] x277 y277 150343 = true := by
   decide +kernel
@@ -6799,8 +7128,8 @@ theorem d277 (C : Ctx P m) : St P x277 y277 150343 → False := by
   apply ofCertificate C c277 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x278 : List ℕ := [79103] ++ hL190
-def y278 : List ℕ := [112757,73727,66047,53147,39551] ++ hL449
+def x278 := [79103] ++ hL190
+def y278 := [112757,73727,66047,53147,39551] ++ hL449
 set_option maxHeartbeats 0 in
 theorem c278 : windowCertificate [] x278 y278 79103 = true := by
   decide +kernel
@@ -6808,8 +7137,8 @@ theorem d278 (C : Ctx P m) : St P x278 y278 79103 → False := by
   apply ofCertificate C c278 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x279 : List ℕ := [150343,131071] ++ hL190
-def y279 : List ℕ := [196583,112757,79103,73727,66047,53147,39551] ++ hL449
+def x279 := [150343,131071] ++ hL190
+def y279 := [196583,112757,79103,73727,66047,53147,39551] ++ hL449
 set_option maxHeartbeats 0 in
 theorem c279 : windowCertificate [] x279 y279 150343 = true := by
   decide +kernel
@@ -6817,8 +7146,8 @@ theorem d279 (C : Ctx P m) : St P x279 y279 150343 → False := by
   apply ofCertificate C c279 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x280 : List ℕ := hL190
-def y280 : List ℕ := [112757,79103,73727,66047,53147,39551] ++ hL449
+def x280 := hL190
+def y280 := [112757,79103,73727,66047,53147,39551] ++ hL449
 set_option maxHeartbeats 0 in
 theorem c280 : windowCertificate [(x279, y279, 150343)] x280 y280 75169 = true := by
   decide +kernel
@@ -6829,8 +7158,8 @@ theorem d280 (C : Ctx P m) : St P x280 y280 75169 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d279 C
 
-def x281 : List ℕ := hL190
-def y281 : List ℕ := [53147,39551] ++ hL449
+def x281 := hL190
+def y281 := [53147,39551] ++ hL449
 set_option maxHeartbeats 0 in
 theorem c281 : windowCertificate [(x277, y277, 150343), (x278, y278, 79103), (x280, y280, 75169)] x281 y281 37585 = true := by
   decide +kernel
@@ -6843,8 +7172,8 @@ theorem d281 (C : Ctx P m) : St P x281 y281 37585 → False := by
   · exact d278 C
   · exact d280 C
 
-def x282 : List ℕ := hL162
-def y282 : List ℕ := hL399
+def x282 := hL162
+def y282 := hL399
 set_option maxHeartbeats 0 in
 theorem c282 : windowCertificate [(x273, y273, 66045), (x274, y274, 79101), (x276, y276, 106293), (x281, y281, 37585)] x282 y282 18793 = true := by
   decide +kernel
@@ -6858,8 +7187,8 @@ theorem d282 (C : Ctx P m) : St P x282 y282 18793 → False := by
   · exact d276 C
   · exact d281 C
 
-def x283 : List ℕ := hL162
-def y283 : List ℕ := hL341
+def x283 := hL162
+def y283 := hL341
 set_option maxHeartbeats 0 in
 theorem c283 : windowCertificate [(x255, y255, 2097121), (x260, y260, 187873), (x267, y267, 52729), (x268, y268, 65521), (x282, y282, 18793)] x283 y283 9397 = true := by
   decide +kernel
@@ -6874,8 +7203,8 @@ theorem d283 (C : Ctx P m) : St P x283 y283 9397 → False := by
   · exact d268 C
   · exact d282 C
 
-def x284 : List ℕ := [16777183,4194271,524287,262111,131071,11743,9887] ++ hL134
-def y284 : List ℕ := [115482623,100663097,100650623,90166183,81627071,57741311,49938431,33554167,20406767,19396213,16776191,16158367,14435327,11184127,10124287,8454143,5213891,4849367,3145721,2097023,1700563,1048573,786431,780287,699007,563663,528383,524221,451103,404113,305471,262127,237287,196583,195071,131063,76367,70457,66047,48767,38183,37591,33023,16381,14207] ++ hL338
+def x284 := [16777183,4194271,524287,262111,131071,11743,9887] ++ hL134
+def y284 := [115482623,100663097,100650623,90166183,81627071,57741311,49938431,33554167,20406767,19396213,16776191,16158367,14435327,11184127,10124287,8454143,5213891,4849367,3145721,2097023,1700563,1048573,786431,780287,699007,563663,528383,524221,451103,404113,305471,262127,237287,196583,195071,131063,76367,70457,66047,48767,38183,37591,33023,16381,14207] ++ hL338
 set_option maxHeartbeats 0 in
 theorem c284 : windowCertificate [] x284 y284 134217457 = true := by
   decide +kernel
@@ -6883,8 +7212,8 @@ theorem d284 (C : Ctx P m) : St P x284 y284 134217457 → False := by
   apply ofCertificate C c284 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x285 : List ℕ := [524287,262111,131071,11743,9887] ++ hL134
-def y285 : List ℕ := [8454143,5213891,4849367,4194271,3145721,2097023,1700563,1048573,786431,780287,699007,563663,528383,524221,451103,404113,305471,262127,237287,196583,195071,131063,76367,70457,66047,48767,38183,37591,33023,16381,14207] ++ hL338
+def x285 := [524287,262111,131071,11743,9887] ++ hL134
+def y285 := [8454143,5213891,4849367,4194271,3145721,2097023,1700563,1048573,786431,780287,699007,563663,528383,524221,451103,404113,305471,262127,237287,196583,195071,131063,76367,70457,66047,48767,38183,37591,33023,16381,14207] ++ hL338
 set_option maxHeartbeats 0 in
 theorem c285 : windowCertificate [] x285 y285 8388577 = true := by
   decide +kernel
@@ -6892,8 +7221,8 @@ theorem d285 (C : Ctx P m) : St P x285 y285 8388577 → False := by
   apply ofCertificate C c285 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x286 : List ℕ := [524287,262111,131071,11743,9887] ++ hL134
-def y286 : List ℕ := [1048573,786431,780287,699007,563663,528383,524221,451103,404113,305471,262127,237287,196583,195071,131063,76367,70457,66047,48767,38183,37591,33023,16381,14207] ++ hL338
+def x286 := [524287,262111,131071,11743,9887] ++ hL134
+def y286 := [1048573,786431,780287,699007,563663,528383,524221,451103,404113,305471,262127,237287,196583,195071,131063,76367,70457,66047,48767,38183,37591,33023,16381,14207] ++ hL338
 set_option maxHeartbeats 0 in
 theorem c286 : windowCertificate [(x284, y284, 134217457), (x285, y285, 8388577)] x286 y286 1048573 = true := by
   decide +kernel
@@ -6905,8 +7234,8 @@ theorem d286 (C : Ctx P m) : St P x286 y286 1048573 → False := by
   · exact d284 C
   · exact d285 C
 
-def x287 : List ℕ := [131071,11743,9887] ++ hL134
-def y287 : List ℕ := [451103,404113,305471,262127,262111,237287,196583,195071,131063,76367,70457,66047,48767,38183,37591,33023,16381,14207] ++ hL338
+def x287 := [131071,11743,9887] ++ hL134
+def y287 := [451103,404113,305471,262127,262111,237287,196583,195071,131063,76367,70457,66047,48767,38183,37591,33023,16381,14207] ++ hL338
 set_option maxHeartbeats 0 in
 theorem c287 : windowCertificate [] x287 y287 524281 = true := by
   decide +kernel
@@ -6914,8 +7243,8 @@ theorem d287 (C : Ctx P m) : St P x287 y287 524281 → False := by
   apply ofCertificate C c287 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x288 : List ℕ := [131071,11743,9887] ++ hL134
-def y288 : List ℕ := [237287,196583,195071,131063,76367,70457,66047,48767,38183,37591,33023,16381,14207] ++ hL338
+def x288 := [131071,11743,9887] ++ hL134
+def y288 := [237287,196583,195071,131063,76367,70457,66047,48767,38183,37591,33023,16381,14207] ++ hL338
 set_option maxHeartbeats 0 in
 theorem c288 : windowCertificate [(x286, y286, 1048573), (x287, y287, 524281)] x288 y288 131071 = true := by
   decide +kernel
@@ -6927,8 +7256,8 @@ theorem d288 (C : Ctx P m) : St P x288 y288 131071 → False := by
   · exact d286 C
   · exact d287 C
 
-def x289 : List ℕ := [524287,131071,37591,16381,9887] ++ hL134
-def y289 : List ℕ := [786431,757487,528383,504991,393143,237287,75181,66047,33023,14207,11743] ++ hL338
+def x289 := [524287,131071,37591,16381,9887] ++ hL134
+def y289 := [786431,757487,528383,504991,393143,237287,75181,66047,33023,14207,11743] ++ hL338
 set_option maxHeartbeats 0 in
 theorem c289 : windowCertificate [] x289 y289 1048573 = true := by
   decide +kernel
@@ -6936,8 +7265,8 @@ theorem d289 (C : Ctx P m) : St P x289 y289 1048573 → False := by
   apply ofCertificate C c289 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x290 : List ℕ := [9887] ++ hL134
-def y290 : List ℕ := hL338
+def x290 := [9887] ++ hL134
+def y290 := hL338
 set_option maxHeartbeats 0 in
 theorem c290 : windowCertificate [(x288, y288, 131071), (x289, y289, 1048573)] x290 y290 9887 = true := by
   decide +kernel
@@ -6949,8 +7278,8 @@ theorem d290 (C : Ctx P m) : St P x290 y290 9887 → False := by
   · exact d288 C
   · exact d289 C
 
-def x291 : List ℕ := [2113471,131071,33023] ++ hL186
-def y291 : List ℕ := [1048447,792551,786431,780287,563663,524287,451103,316391,262111,196583,195071,70457,48767,37591] ++ hL410
+def x291 := [2113471,131071,33023] ++ hL186
+def y291 := [1048447,792551,786431,780287,563663,524287,451103,316391,262111,196583,195071,70457,48767,37591] ++ hL410
 set_option maxHeartbeats 0 in
 theorem c291 : windowCertificate [] x291 y291 2113471 = true := by
   decide +kernel
@@ -6958,8 +7287,8 @@ theorem d291 (C : Ctx P m) : St P x291 y291 2113471 → False := by
   apply ofCertificate C c291 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x292 : List ℕ := [262111,33023] ++ hL186
-def y292 : List ℕ := [451103,316391,196583,195071,131071,70457,48767,37591] ++ hL410
+def x292 := [262111,33023] ++ hL186
+def y292 := [451103,316391,196583,195071,131071,70457,48767,37591] ++ hL410
 set_option maxHeartbeats 0 in
 theorem c292 : windowCertificate [] x292 y292 524221 = true := by
   decide +kernel
@@ -6967,8 +7296,8 @@ theorem d292 (C : Ctx P m) : St P x292 y292 524221 → False := by
   apply ofCertificate C c292 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x293 : List ℕ := [563663,524287,131071,37591] ++ hL186
-def y293 : List ℕ := [786431,528383,316391,294911,262111,211373,196583,75181,73727,70457,66047] ++ hL422
+def x293 := [563663,524287,131071,37591] ++ hL186
+def y293 := [786431,528383,316391,294911,262111,211373,196583,75181,73727,70457,66047] ++ hL422
 set_option maxHeartbeats 0 in
 theorem c293 : windowCertificate [] x293 y293 563663 = true := by
   decide +kernel
@@ -6976,8 +7305,8 @@ theorem d293 (C : Ctx P m) : St P x293 y293 563663 → False := by
   apply ofCertificate C c293 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x294 : List ℕ := [786431,524287,131071,37591] ++ hL186
-def y294 : List ℕ := [589751,563663,528383,316391,294911,262111,211373,196583,75181,73727,70457,66047] ++ hL422
+def x294 := [786431,524287,131071,37591] ++ hL186
+def y294 := [589751,563663,528383,316391,294911,262111,211373,196583,75181,73727,70457,66047] ++ hL422
 set_option maxHeartbeats 0 in
 theorem c294 : windowCertificate [] x294 y294 786431 = true := by
   decide +kernel
@@ -6985,8 +7314,8 @@ theorem d294 (C : Ctx P m) : St P x294 y294 786431 → False := by
   apply ofCertificate C c294 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x295 : List ℕ := [4194271,2096893,1048573,1048447,524287,131071,37591] ++ hL186
-def y295 : List ℕ := [6291437,5413103,4811647,4534951,3401213,786431,589751,563663,528383,316391,294911,262111,211373,196583,75181,73727,70457,66047] ++ hL422
+def x295 := [4194271,2096893,1048573,1048447,524287,131071,37591] ++ hL186
+def y295 := [6291437,5413103,4811647,4534951,3401213,786431,589751,563663,528383,316391,294911,262111,211373,196583,75181,73727,70457,66047] ++ hL422
 set_option maxHeartbeats 0 in
 theorem c295 : windowCertificate [] x295 y295 4194271 = true := by
   decide +kernel
@@ -6994,8 +7323,8 @@ theorem d295 (C : Ctx P m) : St P x295 y295 4194271 → False := by
   apply ofCertificate C c295 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x296 : List ℕ := [1048573,1048447,524287,131071,37591] ++ hL186
-def y296 : List ℕ := [786431,589751,563663,528383,316391,294911,262111,211373,196583,75181,73727,70457,66047] ++ hL422
+def x296 := [1048573,1048447,524287,131071,37591] ++ hL186
+def y296 := [786431,589751,563663,528383,316391,294911,262111,211373,196583,75181,73727,70457,66047] ++ hL422
 set_option maxHeartbeats 0 in
 theorem c296 : windowCertificate [(x295, y295, 4194271)] x296 y296 1048573 = true := by
   decide +kernel
@@ -7006,8 +7335,8 @@ theorem d296 (C : Ctx P m) : St P x296 y296 1048573 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d295 C
 
-def x297 : List ℕ := [1048447,524287,131071,37591] ++ hL186
-def y297 : List ℕ := [1048573,786431,589751,563663,528383,316391,294911,262111,211373,196583,75181,73727,70457,66047] ++ hL422
+def x297 := [1048447,524287,131071,37591] ++ hL186
+def y297 := [1048573,786431,589751,563663,528383,316391,294911,262111,211373,196583,75181,73727,70457,66047] ++ hL422
 set_option maxHeartbeats 0 in
 theorem c297 : windowCertificate [] x297 y297 2096893 = true := by
   decide +kernel
@@ -7015,8 +7344,8 @@ theorem d297 (C : Ctx P m) : St P x297 y297 2096893 → False := by
   apply ofCertificate C c297 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x298 : List ℕ := [131071,37591] ++ hL186
-def y298 : List ℕ := [316391,294911,262111,211373,196583,75181,73727,70457,66047] ++ hL422
+def x298 := [131071,37591] ++ hL186
+def y298 := [316391,294911,262111,211373,196583,75181,73727,70457,66047] ++ hL422
 set_option maxHeartbeats 0 in
 theorem c298 : windowCertificate [(x293, y293, 563663), (x294, y294, 786431), (x296, y296, 1048573), (x297, y297, 2096893)] x298 y298 524281 = true := by
   decide +kernel
@@ -7030,8 +7359,8 @@ theorem d298 (C : Ctx P m) : St P x298 y298 524281 → False := by
   · exact d296 C
   · exact d297 C
 
-def x299 : List ℕ := [37591] ++ hL186
-def y299 : List ℕ := [75181,73727,70457,66047] ++ hL422
+def x299 := [37591] ++ hL186
+def y299 := [75181,73727,70457,66047] ++ hL422
 set_option maxHeartbeats 0 in
 theorem c299 : windowCertificate [(x298, y298, 524281)] x299 y299 75181 = true := by
   decide +kernel
@@ -7042,8 +7371,8 @@ theorem d299 (C : Ctx P m) : St P x299 y299 75181 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d298 C
 
-def x300 : List ℕ := hL186
-def y300 : List ℕ := [131063,98297,85247,76367,73727,70457,66047,48767,38183,37591] ++ hL422
+def x300 := hL186
+def y300 := [131063,98297,85247,76367,73727,70457,66047,48767,38183,37591] ++ hL422
 set_option maxHeartbeats 0 in
 theorem c300 : windowCertificate [] x300 y300 105457 = true := by
   decide +kernel
@@ -7051,8 +7380,8 @@ theorem d300 (C : Ctx P m) : St P x300 y300 105457 → False := by
   apply ofCertificate C c300 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x301 : List ℕ := hL186
-def y301 : List ℕ := [66047,48767,38183,37591] ++ hL422
+def x301 := hL186
+def y301 := [66047,48767,38183,37591] ++ hL422
 set_option maxHeartbeats 0 in
 theorem c301 : windowCertificate [(x300, y300, 105457)] x301 y301 52729 = true := by
   decide +kernel
@@ -7063,8 +7392,8 @@ theorem d301 (C : Ctx P m) : St P x301 y301 52729 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d300 C
 
-def x302 : List ℕ := hL186
-def y302 : List ℕ := [38183,37591] ++ hL422
+def x302 := hL186
+def y302 := [38183,37591] ++ hL422
 set_option maxHeartbeats 0 in
 theorem c302 : windowCertificate [(x301, y301, 52729)] x302 y302 26365 = true := by
   decide +kernel
@@ -7075,8 +7404,8 @@ theorem d302 (C : Ctx P m) : St P x302 y302 26365 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d301 C
 
-def x303 : List ℕ := hL186
-def y303 : List ℕ := hL410
+def x303 := hL186
+def y303 := hL410
 set_option maxHeartbeats 0 in
 theorem c303 : windowCertificate [(x291, y291, 2113471), (x292, y292, 524221), (x299, y299, 75181), (x302, y302, 26365)] x303 y303 26365 = true := by
   decide +kernel
@@ -7090,8 +7419,8 @@ theorem d303 (C : Ctx P m) : St P x303 y303 26365 → False := by
   · exact d299 C
   · exact d302 C
 
-def x304 : List ℕ := [56827,14207] ++ hL164
-def y304 : List ℕ := [131063,79103,70457,66047,53147,48767,39551,33023,26573,26161,16381] ++ hL369
+def x304 := [56827,14207] ++ hL164
+def y304 := [131063,79103,70457,66047,53147,48767,39551,33023,26573,26161,16381] ++ hL369
 set_option maxHeartbeats 0 in
 theorem c304 : windowCertificate [] x304 y304 113653 = true := by
   decide +kernel
@@ -7099,8 +7428,8 @@ theorem d304 (C : Ctx P m) : St P x304 y304 113653 → False := by
   apply ofCertificate C c304 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x305 : List ℕ := [14207] ++ hL164
-def y305 : List ℕ := [16381] ++ hL369
+def x305 := [14207] ++ hL164
+def y305 := [16381] ++ hL369
 set_option maxHeartbeats 0 in
 theorem c305 : windowCertificate [(x304, y304, 113653)] x305 y305 14207 = true := by
   decide +kernel
@@ -7111,8 +7440,8 @@ theorem d305 (C : Ctx P m) : St P x305 y305 14207 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d304 C
 
-def x306 : List ℕ := [70457] ++ hL208
-def y306 : List ℕ := [79103,75181] ++ hL467
+def x306 := [70457] ++ hL208
+def y306 := [79103,75181] ++ hL467
 set_option maxHeartbeats 0 in
 theorem c306 : windowCertificate [] x306 y306 70457 = true := by
   decide +kernel
@@ -7120,8 +7449,8 @@ theorem d306 (C : Ctx P m) : St P x306 y306 70457 → False := by
   apply ofCertificate C c306 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x307 : List ℕ := [210943,131071,75181] ++ hL208
-def y307 : List ℕ := [786431,563663,528383,524287,393143,294911,211373,79103,73727,70457] ++ hL467
+def x307 := [210943,131071,75181] ++ hL208
+def y307 := [786431,563663,528383,524287,393143,294911,211373,79103,73727,70457] ++ hL467
 set_option maxHeartbeats 0 in
 theorem c307 : windowCertificate [] x307 y307 843769 = true := by
   decide +kernel
@@ -7129,8 +7458,8 @@ theorem d307 (C : Ctx P m) : St P x307 y307 843769 → False := by
   apply ofCertificate C c307 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x308 : List ℕ := [524287,393143,131071,75181] ++ hL208
-def y308 : List ℕ := [786431,566911,563663,528383,294911,211373,210943,79103,73727,70457] ++ hL467
+def x308 := [524287,393143,131071,75181] ++ hL208
+def y308 := [786431,566911,563663,528383,294911,211373,210943,79103,73727,70457] ++ hL467
 set_option maxHeartbeats 0 in
 theorem c308 : windowCertificate [] x308 y308 1048573 = true := by
   decide +kernel
@@ -7138,8 +7467,8 @@ theorem d308 (C : Ctx P m) : St P x308 y308 1048573 → False := by
   apply ofCertificate C c308 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x309 : List ℕ := [4811581,2405791,566911,563663,524287,131071,75181] ++ hL208
-def y309 : List ℕ := [4194271,3145721,1048573,786431,528383,393143,294911,211373,210943,79103,73727,70457] ++ hL467
+def x309 := [4811581,2405791,566911,563663,524287,131071,75181] ++ hL208
+def y309 := [4194271,3145721,1048573,786431,528383,393143,294911,211373,210943,79103,73727,70457] ++ hL467
 set_option maxHeartbeats 0 in
 theorem c309 : windowCertificate [] x309 y309 9623161 = true := by
   decide +kernel
@@ -7147,8 +7476,8 @@ theorem d309 (C : Ctx P m) : St P x309 y309 9623161 → False := by
   apply ofCertificate C c309 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x310 : List ℕ := [563663,524287,131071,75181] ++ hL208
-def y310 : List ℕ := [528383,393143,294911,211373,210943,79103,73727,70457] ++ hL467
+def x310 := [563663,524287,131071,75181] ++ hL208
+def y310 := [528383,393143,294911,211373,210943,79103,73727,70457] ++ hL467
 set_option maxHeartbeats 0 in
 theorem c310 : windowCertificate [(x309, y309, 9623161)] x310 y310 563663 = true := by
   decide +kernel
@@ -7159,8 +7488,8 @@ theorem d310 (C : Ctx P m) : St P x310 y310 563663 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d309 C
 
-def x311 : List ℕ := [524287,131071,75181] ++ hL208
-def y311 : List ℕ := [566911,563663,528383,393143,294911,211373,210943,79103,73727,70457] ++ hL467
+def x311 := [524287,131071,75181] ++ hL208
+def y311 := [566911,563663,528383,393143,294911,211373,210943,79103,73727,70457] ++ hL467
 set_option maxHeartbeats 0 in
 theorem c311 : windowCertificate [] x311 y311 524287 = true := by
   decide +kernel
@@ -7168,8 +7497,8 @@ theorem d311 (C : Ctx P m) : St P x311 y311 524287 → False := by
   apply ofCertificate C c311 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x312 : List ℕ := [524287,131071,75181] ++ hL208
-def y312 : List ℕ := [393143,294911,211373,210943,79103,73727,70457] ++ hL467
+def x312 := [524287,131071,75181] ++ hL208
+def y312 := [393143,294911,211373,210943,79103,73727,70457] ++ hL467
 set_option maxHeartbeats 0 in
 theorem c312 : windowCertificate [(x310, y310, 563663), (x311, y311, 524287)] x312 y312 524287 = true := by
   decide +kernel
@@ -7181,8 +7510,8 @@ theorem d312 (C : Ctx P m) : St P x312 y312 524287 → False := by
   · exact d310 C
   · exact d311 C
 
-def x313 : List ℕ := [75181] ++ hL208
-def y313 : List ℕ := [79103,73727,70457] ++ hL467
+def x313 := [75181] ++ hL208
+def y313 := [79103,73727,70457] ++ hL467
 set_option maxHeartbeats 0 in
 theorem c313 : windowCertificate [(x307, y307, 843769), (x308, y308, 1048573), (x312, y312, 524287)] x313 y313 75181 = true := by
   decide +kernel
@@ -7195,8 +7524,8 @@ theorem d313 (C : Ctx P m) : St P x313 y313 75181 → False := by
   · exact d308 C
   · exact d312 C
 
-def x314 : List ℕ := hL208
-def y314 : List ℕ := hL465
+def x314 := hL208
+def y314 := hL465
 set_option maxHeartbeats 0 in
 theorem c314 : windowCertificate [(x306, y306, 70457), (x313, y313, 75181)] x314 y314 37591 = true := by
   decide +kernel
@@ -7208,8 +7537,8 @@ theorem d314 (C : Ctx P m) : St P x314 y314 37591 → False := by
   · exact d306 C
   · exact d313 C
 
-def x315 : List ℕ := hL189
-def y315 : List ℕ := [68597,66047,53147,48767,39551,38183,37591] ++ hL454
+def x315 := hL189
+def y315 := [68597,66047,53147,48767,39551,38183,37591] ++ hL454
 set_option maxHeartbeats 0 in
 theorem c315 : windowCertificate [] x315 y315 65521 = true := by
   decide +kernel
@@ -7217,8 +7546,8 @@ theorem d315 (C : Ctx P m) : St P x315 y315 65521 → False := by
   apply ofCertificate C c315 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x316 : List ℕ := hL189
-def y316 : List ℕ := hL454
+def x316 := hL189
+def y316 := hL454
 set_option maxHeartbeats 0 in
 theorem c316 : windowCertificate [(x314, y314, 37591), (x315, y315, 65521)] x316 y316 32761 = true := by
   decide +kernel
@@ -7230,8 +7559,8 @@ theorem d316 (C : Ctx P m) : St P x316 y316 32761 → False := by
   · exact d314 C
   · exact d315 C
 
-def x317 : List ℕ := hL189
-def y317 : List ℕ := hL419
+def x317 := hL189
+def y317 := hL419
 set_option maxHeartbeats 0 in
 theorem c317 : windowCertificate [(x316, y316, 32761)] x317 y317 16381 = true := by
   decide +kernel
@@ -7242,8 +7571,8 @@ theorem d317 (C : Ctx P m) : St P x317 y317 16381 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d316 C
 
-def x318 : List ℕ := hL164
-def y318 : List ℕ := [29663,26573,26161,24767,18287,16381] ++ hL395
+def x318 := hL164
+def y318 := [29663,26573,26161,24767,18287,16381] ++ hL395
 set_option maxHeartbeats 0 in
 theorem c318 : windowCertificate [] x318 y318 23485 = true := by
   decide +kernel
@@ -7251,8 +7580,8 @@ theorem d318 (C : Ctx P m) : St P x318 y318 23485 → False := by
   apply ofCertificate C c318 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x319 : List ℕ := hL164
-def y319 : List ℕ := [24767,18287,16381] ++ hL395
+def x319 := hL164
+def y319 := [24767,18287,16381] ++ hL395
 set_option maxHeartbeats 0 in
 theorem c319 : windowCertificate [(x318, y318, 23485)] x319 y319 23485 = true := by
   decide +kernel
@@ -7263,8 +7592,8 @@ theorem d319 (C : Ctx P m) : St P x319 y319 23485 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d318 C
 
-def x320 : List ℕ := [37591,16381,13183] ++ hL134
-def y320 : List ℕ := [33023,26423,24767,18287,14207] ++ hL367
+def x320 := [37591,16381,13183] ++ hL134
+def y320 := [33023,26423,24767,18287,14207] ++ hL367
 set_option maxHeartbeats 0 in
 theorem c320 : windowCertificate [] x320 y320 37591 = true := by
   decide +kernel
@@ -7272,8 +7601,8 @@ theorem d320 (C : Ctx P m) : St P x320 y320 37591 → False := by
   apply ofCertificate C c320 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x321 : List ℕ := [13183] ++ hL134
-def y321 : List ℕ := [14207] ++ hL367
+def x321 := [13183] ++ hL134
+def y321 := [14207] ++ hL367
 set_option maxHeartbeats 0 in
 theorem c321 : windowCertificate [(x320, y320, 37591)] x321 y321 13183 = true := by
   decide +kernel
@@ -7284,8 +7613,8 @@ theorem d321 (C : Ctx P m) : St P x321 y321 13183 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d320 C
 
-def x322 : List ℕ := [909247,524287,131071,52321,26161,16381,14207] ++ hL134
-def y322 : List ℕ := [1674271,1048573,786431,757487,528383,504991,393143,170483,66047,56827,33023,13183] ++ hL367
+def x322 := [909247,524287,131071,52321,26161,16381,14207] ++ hL134
+def y322 := [1674271,1048573,786431,757487,528383,504991,393143,170483,66047,56827,33023,13183] ++ hL367
 set_option maxHeartbeats 0 in
 theorem c322 : windowCertificate [] x322 y322 1818493 = true := by
   decide +kernel
@@ -7293,8 +7622,8 @@ theorem d322 (C : Ctx P m) : St P x322 y322 1818493 → False := by
   apply ofCertificate C c322 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x323 : List ℕ := [4194271,3636991,1048573,524287,131071,52321,26161,16381,14207] ++ hL134
-def y323 : List ℕ := [6291437,6059903,4226297,2511407,2019967,1674271,909247,786431,757487,528383,504991,393143,170483,66047,56827,33023,13183] ++ hL367
+def x323 := [4194271,3636991,1048573,524287,131071,52321,26161,16381,14207] ++ hL134
+def y323 := [6291437,6059903,4226297,2511407,2019967,1674271,909247,786431,757487,528383,504991,393143,170483,66047,56827,33023,13183] ++ hL367
 set_option maxHeartbeats 0 in
 theorem c323 : windowCertificate [] x323 y323 4194271 = true := by
   decide +kernel
@@ -7302,8 +7631,8 @@ theorem d323 (C : Ctx P m) : St P x323 y323 4194271 → False := by
   apply ofCertificate C c323 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x324 : List ℕ := [524287,131071,52321,26161,16381,14207] ++ hL134
-def y324 : List ℕ := [909247,786431,757487,528383,504991,393143,170483,66047,56827,33023,13183] ++ hL367
+def x324 := [524287,131071,52321,26161,16381,14207] ++ hL134
+def y324 := [909247,786431,757487,528383,504991,393143,170483,66047,56827,33023,13183] ++ hL367
 set_option maxHeartbeats 0 in
 theorem c324 : windowCertificate [(x323, y323, 4194271)] x324 y324 1048573 = true := by
   decide +kernel
@@ -7314,8 +7643,8 @@ theorem d324 (C : Ctx P m) : St P x324 y324 1048573 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d323 C
 
-def x325 : List ℕ := [26161,16381,14207] ++ hL134
-def y325 : List ℕ := [33023,13183] ++ hL367
+def x325 := [26161,16381,14207] ++ hL134
+def y325 := [33023,13183] ++ hL367
 set_option maxHeartbeats 0 in
 theorem c325 : windowCertificate [(x322, y322, 1818493), (x324, y324, 1048573)] x325 y325 52321 = true := by
   decide +kernel
@@ -7327,8 +7656,8 @@ theorem d325 (C : Ctx P m) : St P x325 y325 52321 → False := by
   · exact d322 C
   · exact d324 C
 
-def x326 : List ℕ := [16381] ++ hL134
-def y326 : List ℕ := [24767,18287,14831,14207,13183] ++ hL367
+def x326 := [16381] ++ hL134
+def y326 := [24767,18287,14831,14207,13183] ++ hL367
 set_option maxHeartbeats 0 in
 theorem c326 : windowCertificate [] x326 y326 16381 = true := by
   decide +kernel
@@ -7336,8 +7665,8 @@ theorem d326 (C : Ctx P m) : St P x326 y326 16381 → False := by
   apply ofCertificate C c326 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x327 : List ℕ := hL134
-def y327 : List ℕ := hL367
+def x327 := hL134
+def y327 := hL367
 set_option maxHeartbeats 0 in
 theorem c327 : windowCertificate [(x321, y321, 13183), (x325, y325, 52321), (x326, y326, 16381)] x327 y327 8191 = true := by
   decide +kernel
@@ -7350,8 +7679,8 @@ theorem d327 (C : Ctx P m) : St P x327 y327 8191 → False := by
   · exact d325 C
   · exact d326 C
 
-def x328 : List ℕ := [35227,18793,9397,8807] ++ hL90
-def y328 : List ℕ := [112757,79103,66047,53147,39551,33023,26573,13183,9887,8191] ++ hL314
+def x328 := [35227,18793,9397,8807] ++ hL90
+def y328 := [112757,79103,66047,53147,39551,33023,26573,13183,9887,8191] ++ hL314
 set_option maxHeartbeats 0 in
 theorem c328 : windowCertificate [] x328 y328 70453 = true := by
   decide +kernel
@@ -7359,8 +7688,8 @@ theorem d328 (C : Ctx P m) : St P x328 y328 70453 → False := by
   apply ofCertificate C c328 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x329 : List ℕ := [9397] ++ hL90
-def y329 : List ℕ := [9887,8807,8191] ++ hL314
+def x329 := [9397] ++ hL90
+def y329 := [9887,8807,8191] ++ hL314
 set_option maxHeartbeats 0 in
 theorem c329 : windowCertificate [] x329 y329 9397 = true := by
   decide +kernel
@@ -7368,8 +7697,8 @@ theorem d329 (C : Ctx P m) : St P x329 y329 9397 → False := by
   apply ofCertificate C c329 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x330 : List ℕ := hL90
-def y330 : List ℕ := [8807,8191] ++ hL314
+def x330 := hL90
+def y330 := [8807,8191] ++ hL314
 set_option maxHeartbeats 0 in
 theorem c330 : windowCertificate [(x329, y329, 9397)] x330 y330 5857 = true := by
   decide +kernel
@@ -7380,8 +7709,8 @@ theorem d330 (C : Ctx P m) : St P x330 y330 5857 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d329 C
 
-def x331 : List ℕ := hL90
-def y331 : List ℕ := hL314
+def x331 := hL90
+def y331 := hL314
 set_option maxHeartbeats 0 in
 theorem c331 : windowCertificate [(x246, y246, 524287), (x247, y247, 524281), (x248, y248, 210913), (x254, y254, 17613), (x283, y283, 9397), (x290, y290, 9887), (x303, y303, 26365), (x305, y305, 14207), (x317, y317, 16381), (x319, y319, 23485), (x327, y327, 8191), (x328, y328, 70453), (x330, y330, 5857)] x331 y331 5857 = true := by
   decide +kernel
@@ -7404,8 +7733,8 @@ theorem d331 (C : Ctx P m) : St P x331 y331 5857 → False := by
   · exact d328 C
   · exact d330 C
 
-def x332 : List ℕ := [26161,25447,3181] ++ hL92
-def y332 : List ℕ := [36767,35327,13183,9887,8831,8191,6361,6143,4943] ++ hL263
+def x332 := [26161,25447,3181] ++ hL92
+def y332 := [36767,35327,13183,9887,8831,8191,6361,6143,4943] ++ hL263
 set_option maxHeartbeats 0 in
 theorem c332 : windowCertificate [] x332 y332 26161 = true := by
   decide +kernel
@@ -7413,8 +7742,8 @@ theorem d332 (C : Ctx P m) : St P x332 y332 26161 → False := by
   apply ofCertificate C c332 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x333 : List ℕ := [3181] ++ hL92
-def y333 : List ℕ := [9887,8831,8191,6361,6143,4943] ++ hL263
+def x333 := [3181] ++ hL92
+def y333 := [9887,8831,8191,6361,6143,4943] ++ hL263
 set_option maxHeartbeats 0 in
 theorem c333 : windowCertificate [(x332, y332, 26161)] x333 y333 12721 = true := by
   decide +kernel
@@ -7425,8 +7754,8 @@ theorem d333 (C : Ctx P m) : St P x333 y333 12721 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d332 C
 
-def x334 : List ℕ := [210943,131071,94207] ++ hL184
-def y334 : List ℕ := [225527,196583,132071,98047] ++ hL437
+def x334 := [210943,131071,94207] ++ hL184
+def y334 := [225527,196583,132071,98047] ++ hL437
 set_option maxHeartbeats 0 in
 theorem c334 : windowCertificate [] x334 y334 210943 = true := by
   decide +kernel
@@ -7434,8 +7763,8 @@ theorem d334 (C : Ctx P m) : St P x334 y334 210943 → False := by
   apply ofCertificate C c334 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x335 : List ℕ := [1048573,524287,262111,131071,94207] ++ hL184
-def y335 : List ℕ := [2260967,1935781,1568767,786431,565241,524221,225527,210943,196583,132071,98047] ++ hL437
+def x335 := [1048573,524287,262111,131071,94207] ++ hL184
+def y335 := [2260967,1935781,1568767,786431,565241,524221,225527,210943,196583,132071,98047] ++ hL437
 set_option maxHeartbeats 0 in
 theorem c335 : windowCertificate [] x335 y335 2097145 = true := by
   decide +kernel
@@ -7443,8 +7772,8 @@ theorem d335 (C : Ctx P m) : St P x335 y335 2097145 → False := by
   apply ofCertificate C c335 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x336 : List ℕ := [524287,262111,131071,94207] ++ hL184
-def y336 : List ℕ := [1048573,786431,565241,524221,225527,210943,196583,132071,98047] ++ hL437
+def x336 := [524287,262111,131071,94207] ++ hL184
+def y336 := [1048573,786431,565241,524221,225527,210943,196583,132071,98047] ++ hL437
 set_option maxHeartbeats 0 in
 theorem c336 : windowCertificate [] x336 y336 1048573 = true := by
   decide +kernel
@@ -7452,8 +7781,8 @@ theorem d336 (C : Ctx P m) : St P x336 y336 1048573 → False := by
   apply ofCertificate C c336 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x337 : List ℕ := [524287,131071,94207] ++ hL184
-def y337 : List ℕ := [786431,565241,262111,225527,210943,196583,132071,98047] ++ hL437
+def x337 := [524287,131071,94207] ++ hL184
+def y337 := [786431,565241,262111,225527,210943,196583,132071,98047] ++ hL437
 set_option maxHeartbeats 0 in
 theorem c337 : windowCertificate [] x337 y337 524287 = true := by
   decide +kernel
@@ -7461,8 +7790,8 @@ theorem d337 (C : Ctx P m) : St P x337 y337 524287 → False := by
   apply ofCertificate C c337 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x338 : List ℕ := [94207] ++ hL184
-def y338 : List ℕ := [98047] ++ hL437
+def x338 := [94207] ++ hL184
+def y338 := [98047] ++ hL437
 set_option maxHeartbeats 0 in
 theorem c338 : windowCertificate [(x334, y334, 210943), (x335, y335, 2097145), (x336, y336, 1048573), (x337, y337, 524287)] x338 y338 94207 = true := by
   decide +kernel
@@ -7476,8 +7805,8 @@ theorem d338 (C : Ctx P m) : St P x338 y338 94207 → False := by
   · exact d336 C
   · exact d337 C
 
-def x339 : List ℕ := [262111,131071,98047] ++ hL184
-def y339 : List ℕ := [454847,225527,210943,196583,141311,132071,94207] ++ hL437
+def x339 := [262111,131071,98047] ++ hL184
+def y339 := [454847,225527,210943,196583,141311,132071,94207] ++ hL437
 set_option maxHeartbeats 0 in
 theorem c339 : windowCertificate [] x339 y339 524221 = true := by
   decide +kernel
@@ -7485,8 +7814,8 @@ theorem d339 (C : Ctx P m) : St P x339 y339 524221 → False := by
   apply ofCertificate C c339 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x340 : List ℕ := [131071,98047] ++ hL184
-def y340 : List ℕ := [196583,141311,132071,94207] ++ hL437
+def x340 := [131071,98047] ++ hL184
+def y340 := [196583,141311,132071,94207] ++ hL437
 set_option maxHeartbeats 0 in
 theorem c340 : windowCertificate [(x339, y339, 524221)] x340 y340 131071 = true := by
   decide +kernel
@@ -7497,8 +7826,8 @@ theorem d340 (C : Ctx P m) : St P x340 y340 131071 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d339 C
 
-def x341 : List ℕ := [131071] ++ hL184
-def y341 : List ℕ := [196583,141311,132071,98047,94207] ++ hL437
+def x341 := [131071] ++ hL184
+def y341 := [196583,141311,132071,98047,94207] ++ hL437
 set_option maxHeartbeats 0 in
 theorem c341 : windowCertificate [] x341 y341 131071 = true := by
   decide +kernel
@@ -7506,8 +7835,8 @@ theorem d341 (C : Ctx P m) : St P x341 y341 131071 → False := by
   apply ofCertificate C c341 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x342 : List ℕ := hL184
-def y342 : List ℕ := hL437
+def x342 := hL184
+def y342 := hL437
 set_option maxHeartbeats 0 in
 theorem c342 : windowCertificate [(x338, y338, 94207), (x340, y340, 131071), (x341, y341, 131071)] x342 y342 75169 = true := by
   decide +kernel
@@ -7520,8 +7849,8 @@ theorem d342 (C : Ctx P m) : St P x342 y342 75169 → False := by
   · exact d340 C
   · exact d341 C
 
-def x343 : List ℕ := [94207] ++ hL225
-def y343 : List ℕ := [131071,98047] ++ hL433
+def x343 := [94207] ++ hL225
+def y343 := [131071,98047] ++ hL433
 set_option maxHeartbeats 0 in
 theorem c343 : windowCertificate [] x343 y343 94207 = true := by
   decide +kernel
@@ -7529,8 +7858,8 @@ theorem d343 (C : Ctx P m) : St P x343 y343 94207 → False := by
   apply ofCertificate C c343 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x344 : List ℕ := [4194271,2405791,524287,524221,262111,131071] ++ hL225
-def y344 : List ℕ := [14554031,9043967,4811581,3638507,3145721,2025103,1568767,1518827,1048573,786431,565247,316391,281887,196583,141311,132071,98047] ++ hL443
+def x344 := [4194271,2405791,524287,524221,262111,131071] ++ hL225
+def y344 := [14554031,9043967,4811581,3638507,3145721,2025103,1568767,1518827,1048573,786431,565247,316391,281887,196583,141311,132071,98047] ++ hL443
 set_option maxHeartbeats 0 in
 theorem c344 : windowCertificate [] x344 y344 16777081 = true := by
   decide +kernel
@@ -7538,8 +7867,8 @@ theorem d344 (C : Ctx P m) : St P x344 y344 16777081 → False := by
   apply ofCertificate C c344 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x345 : List ℕ := [9623161,4811581,2405791,524287,524221,262111,131071] ++ hL225
-def y345 : List ℕ := [48228331,36175871,33810431,33722383,25100287,18040831,16777183,14554031,12058531,9043967,4194271,3638507,3145721,2025103,1568767,1518827,1048573,786431,565247,316391,281887,196583,141311,132071,98047] ++ hL443
+def x345 := [9623161,4811581,2405791,524287,524221,262111,131071] ++ hL225
+def y345 := [48228331,36175871,33810431,33722383,25100287,18040831,16777183,14554031,12058531,9043967,4194271,3638507,3145721,2025103,1568767,1518827,1048573,786431,565247,316391,281887,196583,141311,132071,98047] ++ hL443
 set_option maxHeartbeats 0 in
 theorem c345 : windowCertificate [] x345 y345 38492641 = true := by
   decide +kernel
@@ -7547,8 +7876,8 @@ theorem d345 (C : Ctx P m) : St P x345 y345 38492641 → False := by
   apply ofCertificate C c345 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x346 : List ℕ := [16777183,4811581,2405791,524287,524221,262111,131071] ++ hL225
-def y346 : List ℕ := [14554031,12058531,9623161,9043967,4194271,3638507,3145721,2025103,1568767,1518827,1048573,786431,565247,316391,281887,196583,141311,132071,98047] ++ hL443
+def x346 := [16777183,4811581,2405791,524287,524221,262111,131071] ++ hL225
+def y346 := [14554031,12058531,9623161,9043967,4194271,3638507,3145721,2025103,1568767,1518827,1048573,786431,565247,316391,281887,196583,141311,132071,98047] ++ hL443
 set_option maxHeartbeats 0 in
 theorem c346 : windowCertificate [] x346 y346 16777183 = true := by
   decide +kernel
@@ -7556,8 +7885,8 @@ theorem d346 (C : Ctx P m) : St P x346 y346 16777183 → False := by
   apply ofCertificate C c346 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x347 : List ℕ := [524287,524221,262111,131071] ++ hL225
-def y347 : List ℕ := [2025103,1568767,1518827,1048573,786431,565247,316391,281887,196583,141311,132071,98047] ++ hL443
+def x347 := [524287,524221,262111,131071] ++ hL225
+def y347 := [2025103,1568767,1518827,1048573,786431,565247,316391,281887,196583,141311,132071,98047] ++ hL443
 set_option maxHeartbeats 0 in
 theorem c347 : windowCertificate [(x344, y344, 16777081), (x345, y345, 38492641), (x346, y346, 16777183)] x347 y347 2097145 = true := by
   decide +kernel
@@ -7570,8 +7899,8 @@ theorem d347 (C : Ctx P m) : St P x347 y347 2097145 → False := by
   · exact d345 C
   · exact d346 C
 
-def x348 : List ℕ := [524221,262111,131071] ++ hL225
-def y348 : List ℕ := [316391,281887,196583,141311,132071,98047] ++ hL443
+def x348 := [524221,262111,131071] ++ hL225
+def y348 := [316391,281887,196583,141311,132071,98047] ++ hL443
 set_option maxHeartbeats 0 in
 theorem c348 : windowCertificate [(x347, y347, 2097145)] x348 y348 524221 = true := by
   decide +kernel
@@ -7582,8 +7911,8 @@ theorem d348 (C : Ctx P m) : St P x348 y348 524221 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d347 C
 
-def x349 : List ℕ := [524287,262111,131071] ++ hL225
-def y349 : List ℕ := [786431,565247,524221,316391,281887,196583,141311,132071,98047] ++ hL443
+def x349 := [524287,262111,131071] ++ hL225
+def y349 := [786431,565247,524221,316391,281887,196583,141311,132071,98047] ++ hL443
 set_option maxHeartbeats 0 in
 theorem c349 : windowCertificate [] x349 y349 1048573 = true := by
   decide +kernel
@@ -7591,8 +7920,8 @@ theorem d349 (C : Ctx P m) : St P x349 y349 1048573 → False := by
   apply ofCertificate C c349 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x350 : List ℕ := [131071] ++ hL225
-def y350 : List ℕ := [262111,196583,141311,132071,98047] ++ hL443
+def x350 := [131071] ++ hL225
+def y350 := [262111,196583,141311,132071,98047] ++ hL443
 set_option maxHeartbeats 0 in
 theorem c350 : windowCertificate [] x350 y350 262141 = true := by
   decide +kernel
@@ -7600,8 +7929,8 @@ theorem d350 (C : Ctx P m) : St P x350 y350 262141 → False := by
   apply ofCertificate C c350 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x351 : List ℕ := hL225
-def y351 : List ℕ := hL443
+def x351 := hL225
+def y351 := hL443
 set_option maxHeartbeats 0 in
 theorem c351 : windowCertificate [(x348, y348, 524221), (x349, y349, 1048573), (x350, y350, 262141)] x351 y351 75181 = true := by
   decide +kernel
@@ -7614,8 +7943,8 @@ theorem d351 (C : Ctx P m) : St P x351 y351 75181 → False := by
   · exact d349 C
   · exact d350 C
 
-def x352 : List ℕ := hL207
-def y352 : List ℕ := [75181] ++ hL433
+def x352 := hL207
+def y352 := [75181] ++ hL433
 set_option maxHeartbeats 0 in
 theorem c352 : windowCertificate [] x352 y352 75181 = true := by
   decide +kernel
@@ -7623,8 +7952,8 @@ theorem d352 (C : Ctx P m) : St P x352 y352 75181 → False := by
   apply ofCertificate C c352 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x353 : List ℕ := [1568767,524287,94207] ++ hL224
-def y353 : List ℕ := [4886663,3145721,2511407,2260967,1674271,1048573,906943,786431,565241,407221,393143,340103,132071,131071,98047] ++ hL434
+def x353 := [1568767,524287,94207] ++ hL224
+def y353 := [4886663,3145721,2511407,2260967,1674271,1048573,906943,786431,565241,407221,393143,340103,132071,131071,98047] ++ hL434
 set_option maxHeartbeats 0 in
 theorem c353 : windowCertificate [] x353 y353 6275065 = true := by
   decide +kernel
@@ -7632,8 +7961,8 @@ theorem d353 (C : Ctx P m) : St P x353 y353 6275065 → False := by
   apply ofCertificate C c353 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x354 : List ℕ := [94207] ++ hL224
-def y354 : List ℕ := [393143,340103,132071,131071,98047] ++ hL434
+def x354 := [94207] ++ hL224
+def y354 := [393143,340103,132071,131071,98047] ++ hL434
 set_option maxHeartbeats 0 in
 theorem c354 : windowCertificate [(x353, y353, 6275065)] x354 y354 376825 = true := by
   decide +kernel
@@ -7644,8 +7973,8 @@ theorem d354 (C : Ctx P m) : St P x354 y354 376825 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d353 C
 
-def x355 : List ℕ := [98047] ++ hL224
-def y355 : List ℕ := [407221,393143,141311,132071,131071] ++ hL444
+def x355 := [98047] ++ hL224
+def y355 := [407221,393143,141311,132071,131071] ++ hL444
 set_option maxHeartbeats 0 in
 theorem c355 : windowCertificate [] x355 y355 392185 = true := by
   decide +kernel
@@ -7653,8 +7982,8 @@ theorem d355 (C : Ctx P m) : St P x355 y355 392185 → False := by
   apply ofCertificate C c355 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x356 : List ℕ := [4194271,524287,281887] ++ hL238
-def y356 : List ℕ := [23230523,20859637,16777183,6697087,4886663,3145721,2511407,1691321,1674271,1048573,786431,407221,393143] ++ hL462
+def x356 := [4194271,524287,281887] ++ hL238
+def y356 := [23230523,20859637,16777183,6697087,4886663,3145721,2511407,1691321,1674271,1048573,786431,407221,393143] ++ hL462
 set_option maxHeartbeats 0 in
 theorem c356 : windowCertificate [] x356 y356 16777081 = true := by
   decide +kernel
@@ -7662,8 +7991,8 @@ theorem d356 (C : Ctx P m) : St P x356 y356 16777081 → False := by
   apply ofCertificate C c356 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x357 : List ℕ := [6697087,4194271,1048573,524287,407221] ++ hL238
-def y357 : List ℕ := [9773303,9043967,6291437,4813531,2511407,1674271,1568767,786431,565247,393143,340103,281887] ++ hL462
+def x357 := [6697087,4194271,1048573,524287,407221] ++ hL238
+def y357 := [9773303,9043967,6291437,4813531,2511407,1674271,1568767,786431,565247,393143,340103,281887] ++ hL462
 set_option maxHeartbeats 0 in
 theorem c357 : windowCertificate [] x357 y357 13394173 = true := by
   decide +kernel
@@ -7671,8 +8000,8 @@ theorem d357 (C : Ctx P m) : St P x357 y357 13394173 → False := by
   apply ofCertificate C c357 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x358 : List ℕ := [19254121,9627061,4813531,1048573,524287,407221] ++ hL238
-def y358 : List ℕ := [9773303,6291437,4194271,2511407,1674271,1568767,786431,565247,393143,340103,281887] ++ hL462
+def x358 := [19254121,9627061,4813531,1048573,524287,407221] ++ hL238
+def y358 := [9773303,6291437,4194271,2511407,1674271,1568767,786431,565247,393143,340103,281887] ++ hL462
 set_option maxHeartbeats 0 in
 theorem c358 : windowCertificate [] x358 y358 19254121 = true := by
   decide +kernel
@@ -7680,8 +8009,8 @@ theorem d358 (C : Ctx P m) : St P x358 y358 19254121 → False := by
   apply ofCertificate C c358 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x359 : List ℕ := [1048573,524287,407221] ++ hL238
-def y359 : List ℕ := [2511407,1674271,1568767,786431,565247,393143,340103,281887] ++ hL462
+def x359 := [1048573,524287,407221] ++ hL238
+def y359 := [2511407,1674271,1568767,786431,565247,393143,340103,281887] ++ hL462
 set_option maxHeartbeats 0 in
 theorem c359 : windowCertificate [(x357, y357, 13394173), (x358, y358, 19254121)] x359 y359 2097145 = true := by
   decide +kernel
@@ -7693,8 +8022,8 @@ theorem d359 (C : Ctx P m) : St P x359 y359 2097145 → False := by
   · exact d357 C
   · exact d358 C
 
-def x360 : List ℕ := [1568767,524287,407221] ++ hL238
-def y360 : List ℕ := [3145721,2511407,1674271,1048573,786431,565247,393143,340103,281887] ++ hL462
+def x360 := [1568767,524287,407221] ++ hL238
+def y360 := [3145721,2511407,1674271,1048573,786431,565247,393143,340103,281887] ++ hL462
 set_option maxHeartbeats 0 in
 theorem c360 : windowCertificate [] x360 y360 3137533 = true := by
   decide +kernel
@@ -7702,8 +8031,8 @@ theorem d360 (C : Ctx P m) : St P x360 y360 3137533 → False := by
   apply ofCertificate C c360 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x361 : List ℕ := [524287,407221] ++ hL238
-def y361 : List ℕ := [1048573,786431,565247,393143,340103,281887] ++ hL462
+def x361 := [524287,407221] ++ hL238
+def y361 := [1048573,786431,565247,393143,340103,281887] ++ hL462
 set_option maxHeartbeats 0 in
 theorem c361 : windowCertificate [(x360, y360, 3137533)] x361 y361 1048573 = true := by
   decide +kernel
@@ -7714,8 +8043,8 @@ theorem d361 (C : Ctx P m) : St P x361 y361 1048573 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d360 C
 
-def x362 : List ℕ := hL238
-def y362 : List ℕ := [407221,393143,340103,281887] ++ hL462
+def x362 := hL238
+def y362 := [407221,393143,340103,281887] ++ hL462
 set_option maxHeartbeats 0 in
 theorem c362 : windowCertificate [] x362 y362 524281 = true := by
   decide +kernel
@@ -7723,8 +8052,8 @@ theorem d362 (C : Ctx P m) : St P x362 y362 524281 → False := by
   apply ofCertificate C c362 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x363 : List ℕ := hL238
-def y363 : List ℕ := hL462
+def x363 := hL238
+def y363 := hL462
 set_option maxHeartbeats 0 in
 theorem c363 : windowCertificate [(x356, y356, 16777081), (x359, y359, 2097145), (x361, y361, 1048573), (x362, y362, 524281)] x363 y363 262141 = true := by
   decide +kernel
@@ -7738,8 +8067,8 @@ theorem d363 (C : Ctx P m) : St P x363 y363 262141 → False := by
   · exact d361 C
   · exact d362 C
 
-def x364 : List ℕ := hL206
-def y364 : List ℕ := hL434
+def x364 := hL206
+def y364 := hL434
 set_option maxHeartbeats 0 in
 theorem c364 : windowCertificate [(x354, y354, 376825), (x355, y355, 392185), (x363, y363, 262141)] x364 y364 52321 = true := by
   decide +kernel
@@ -7752,8 +8081,8 @@ theorem d364 (C : Ctx P m) : St P x364 y364 52321 → False := by
   · exact d355 C
   · exact d363 C
 
-def x365 : List ℕ := [16777183,2405791,524287,131071,98047,94207,75181,37591] ++ hL187
-def y365 : List ℕ := [1036842241,648015023,602400767,402650111,310506271,100663097,80987663,67108351,54001663,33810431,33548287,18137887,18087743,10123457,9412511,9043871,4811581,4534471,4194271,3145721,2260967,1048573,786431,565241,393143,210943,132071,79103,39551,36767,35327,35051,26161] ++ hL394
+def x365 := [16777183,2405791,524287,131071,98047,94207,75181,37591] ++ hL187
+def y365 := [1036842241,648015023,602400767,402650111,310506271,100663097,80987663,67108351,54001663,33810431,33548287,18137887,18087743,10123457,9412511,9043871,4811581,4534471,4194271,3145721,2260967,1048573,786431,565241,393143,210943,132071,79103,39551,36767,35327,35051,26161] ++ hL394
 set_option maxHeartbeats 0 in
 theorem c365 : windowCertificate [] x365 y365 1073739649 = true := by
   decide +kernel
@@ -7761,8 +8090,8 @@ theorem d365 (C : Ctx P m) : St P x365 y365 1073739649 → False := by
   apply ofCertificate C c365 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x366 : List ℕ := [524287,131071,98047,94207,75181,37591] ++ hL187
-def y366 : List ℕ := [3145721,2405791,2260967,1048573,786431,565241,393143,210943,132071,79103,39551,36767,35327,35051,26161] ++ hL394
+def x366 := [524287,131071,98047,94207,75181,37591] ++ hL187
+def y366 := [3145721,2405791,2260967,1048573,786431,565241,393143,210943,132071,79103,39551,36767,35327,35051,26161] ++ hL394
 set_option maxHeartbeats 0 in
 theorem c366 : windowCertificate [] x366 y366 2097145 = true := by
   decide +kernel
@@ -7770,8 +8099,8 @@ theorem d366 (C : Ctx P m) : St P x366 y366 2097145 → False := by
   apply ofCertificate C c366 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x367 : List ℕ := [131071,98047,94207,75181,37591] ++ hL187
-def y367 : List ℕ := [393143,210943,132071,79103,39551,36767,35327,35051,26161] ++ hL394
+def x367 := [131071,98047,94207,75181,37591] ++ hL187
+def y367 := [393143,210943,132071,79103,39551,36767,35327,35051,26161] ++ hL394
 set_option maxHeartbeats 0 in
 theorem c367 : windowCertificate [(x365, y365, 1073739649), (x366, y366, 2097145)] x367 y367 524281 = true := by
   decide +kernel
@@ -7783,8 +8112,8 @@ theorem d367 (C : Ctx P m) : St P x367 y367 524281 → False := by
   · exact d365 C
   · exact d366 C
 
-def x368 : List ℕ := [37591] ++ hL187
-def y368 : List ℕ := [39551,36767,35327,35051,26161] ++ hL394
+def x368 := [37591] ++ hL187
+def y368 := [39551,36767,35327,35051,26161] ++ hL394
 set_option maxHeartbeats 0 in
 theorem c368 : windowCertificate [(x367, y367, 524281)] x368 y368 75181 = true := by
   decide +kernel
@@ -7795,8 +8124,8 @@ theorem d368 (C : Ctx P m) : St P x368 y368 75181 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d367 C
 
-def x369 : List ℕ := hL156
-def y369 : List ℕ := hL394
+def x369 := hL156
+def y369 := hL394
 set_option maxHeartbeats 0 in
 theorem c369 : windowCertificate [(x364, y364, 52321), (x368, y368, 75181)] x369 y369 16381 = true := by
   decide +kernel
@@ -7808,8 +8137,8 @@ theorem d369 (C : Ctx P m) : St P x369 y369 16381 → False := by
   · exact d364 C
   · exact d368 C
 
-def x370 : List ℕ := hL156
-def y370 : List ℕ := hL327
+def x370 := hL156
+def y370 := hL327
 set_option maxHeartbeats 0 in
 theorem c370 : windowCertificate [(x342, y342, 75169), (x343, y343, 94207), (x351, y351, 75181), (x352, y352, 75181), (x369, y369, 16381)] x370 y370 8191 = true := by
   decide +kernel
@@ -7824,8 +8153,8 @@ theorem d370 (C : Ctx P m) : St P x370 y370 8191 → False := by
   · exact d352 C
   · exact d369 C
 
-def x371 : List ℕ := [524287,150343,131071,18793,13183,9397] ++ hL130
-def y371 : List ℕ := [786431,565247,316391,281887,141311,132071,112757,98047,94207,36767,35327,9887,8831,8191] ++ hL313
+def x371 := [524287,150343,131071,18793,13183,9397] ++ hL130
+def y371 := [786431,565247,316391,281887,141311,132071,112757,98047,94207,36767,35327,9887,8831,8191] ++ hL313
 set_option maxHeartbeats 0 in
 theorem c371 : windowCertificate [] x371 y371 1048573 = true := by
   decide +kernel
@@ -7833,8 +8162,8 @@ theorem d371 (C : Ctx P m) : St P x371 y371 1048573 → False := by
   apply ofCertificate C c371 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x372 : List ℕ := [18793,13183,9397] ++ hL130
-def y372 : List ℕ := [36767,35327,9887,8831,8191] ++ hL313
+def x372 := [18793,13183,9397] ++ hL130
+def y372 := [36767,35327,9887,8831,8191] ++ hL313
 set_option maxHeartbeats 0 in
 theorem c372 : windowCertificate [(x371, y371, 1048573)] x372 y372 75169 = true := by
   decide +kernel
@@ -7845,8 +8174,8 @@ theorem d372 (C : Ctx P m) : St P x372 y372 75169 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d371 C
 
-def x373 : List ℕ := hL130
-def y373 : List ℕ := hL303
+def x373 := hL130
+def y373 := hL303
 set_option maxHeartbeats 0 in
 theorem c373 : windowCertificate [(x370, y370, 8191), (x372, y372, 75169)] x373 y373 5503 = true := by
   decide +kernel
@@ -7858,8 +8187,8 @@ theorem d373 (C : Ctx P m) : St P x373 y373 5503 → False := by
   · exact d370 C
   · exact d372 C
 
-def x374 : List ℕ := [8191,7621] ++ hL92
-def y374 : List ℕ := [11867,8831] ++ hL312
+def x374 := [8191,7621] ++ hL92
+def y374 := [11867,8831] ++ hL312
 set_option maxHeartbeats 0 in
 theorem c374 : windowCertificate [] x374 y374 8191 = true := by
   decide +kernel
@@ -7867,8 +8196,8 @@ theorem d374 (C : Ctx P m) : St P x374 y374 8191 → False := by
   apply ofCertificate C c374 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x375 : List ℕ := [18793,15823,13183] ++ hL163
-def y375 : List ℕ := [126583,112757,98047,36767,16381] ++ hL368
+def x375 := [18793,15823,13183] ++ hL163
+def y375 := [126583,112757,98047,36767,16381] ++ hL368
 set_option maxHeartbeats 0 in
 theorem c375 : windowCertificate [] x375 y375 75169 = true := by
   decide +kernel
@@ -7876,8 +8205,8 @@ theorem d375 (C : Ctx P m) : St P x375 y375 75169 → False := by
   apply ofCertificate C c375 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x376 : List ℕ := [1568767,524287,150343,131071,18793,16381,13183] ++ hL163
-def y376 : List ℕ := [14554031,14432927,12058531,9043967,8454143,6802427,4534951,4226297,4194271,3638507,3401213,3145721,3038207,1202743,1048573,786431,565247,528383,393143,316391,281887,263503,189887,141311,112757,98047,94207,66047,36767,35327,33023,15823] ++ hL368
+def x376 := [1568767,524287,150343,131071,18793,16381,13183] ++ hL163
+def y376 := [14554031,14432927,12058531,9043967,8454143,6802427,4534951,4226297,4194271,3638507,3401213,3145721,3038207,1202743,1048573,786431,565247,528383,393143,316391,281887,263503,189887,141311,112757,98047,94207,66047,36767,35327,33023,15823] ++ hL368
 set_option maxHeartbeats 0 in
 theorem c376 : windowCertificate [] x376 y376 12550129 = true := by
   decide +kernel
@@ -7885,8 +8214,8 @@ theorem d376 (C : Ctx P m) : St P x376 y376 12550129 → False := by
   apply ofCertificate C c376 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x377 : List ℕ := [524287,150343,131071,18793,16381,13183] ++ hL163
-def y377 : List ℕ := [3638507,3401213,3145721,3038207,1568767,1202743,1048573,786431,565247,528383,393143,316391,281887,263503,189887,141311,112757,98047,94207,66047,36767,35327,33023,15823] ++ hL368
+def x377 := [524287,150343,131071,18793,16381,13183] ++ hL163
+def y377 := [3638507,3401213,3145721,3038207,1568767,1202743,1048573,786431,565247,528383,393143,316391,281887,263503,189887,141311,112757,98047,94207,66047,36767,35327,33023,15823] ++ hL368
 set_option maxHeartbeats 0 in
 theorem c377 : windowCertificate [] x377 y377 2097145 = true := by
   decide +kernel
@@ -7894,8 +8223,8 @@ theorem d377 (C : Ctx P m) : St P x377 y377 2097145 → False := by
   apply ofCertificate C c377 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x378 : List ℕ := [18793,16381,13183] ++ hL163
-def y378 : List ℕ := [112757,98047,94207,66047,36767,35327,33023,15823] ++ hL368
+def x378 := [18793,16381,13183] ++ hL163
+def y378 := [112757,98047,94207,66047,36767,35327,33023,15823] ++ hL368
 set_option maxHeartbeats 0 in
 theorem c378 : windowCertificate [(x376, y376, 12550129), (x377, y377, 2097145)] x378 y378 75169 = true := by
   decide +kernel
@@ -7907,8 +8236,8 @@ theorem d378 (C : Ctx P m) : St P x378 y378 75169 → False := by
   · exact d376 C
   · exact d377 C
 
-def x379 : List ℕ := [13183] ++ hL163
-def y379 : List ℕ := [15823] ++ hL368
+def x379 := [13183] ++ hL163
+def y379 := [15823] ++ hL368
 set_option maxHeartbeats 0 in
 theorem c379 : windowCertificate [(x378, y378, 75169)] x379 y379 13183 = true := by
   decide +kernel
@@ -7919,8 +8248,8 @@ theorem d379 (C : Ctx P m) : St P x379 y379 13183 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d378 C
 
-def x380 : List ℕ := [98047,18793,16381,15823] ++ hL163
-def y380 : List ℕ := [112757,79103,39551,36767,13183] ++ hL368
+def x380 := [98047,18793,16381,15823] ++ hL163
+def y380 := [112757,79103,39551,36767,13183] ++ hL368
 set_option maxHeartbeats 0 in
 theorem c380 : windowCertificate [] x380 y380 98047 = true := by
   decide +kernel
@@ -7928,8 +8257,8 @@ theorem d380 (C : Ctx P m) : St P x380 y380 98047 → False := by
   apply ofCertificate C c380 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x381 : List ℕ := [131071,126583,18793,16381,15823] ++ hL163
-def y381 : List ℕ := [112757,98047,79103,39551,36767,13183] ++ hL368
+def x381 := [131071,126583,18793,16381,15823] ++ hL163
+def y381 := [112757,98047,79103,39551,36767,13183] ++ hL368
 set_option maxHeartbeats 0 in
 theorem c381 : windowCertificate [] x381 y381 131071 = true := by
   decide +kernel
@@ -7937,8 +8266,8 @@ theorem d381 (C : Ctx P m) : St P x381 y381 131071 → False := by
   apply ofCertificate C c381 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x382 : List ℕ := [15823] ++ hL163
-def y382 : List ℕ := [13183] ++ hL368
+def x382 := [15823] ++ hL163
+def y382 := [13183] ++ hL368
 set_option maxHeartbeats 0 in
 theorem c382 : windowCertificate [(x380, y380, 98047), (x381, y381, 131071)] x382 y382 15823 = true := by
   decide +kernel
@@ -7950,8 +8279,8 @@ theorem d382 (C : Ctx P m) : St P x382 y382 15823 → False := by
   · exact d380 C
   · exact d381 C
 
-def x383 : List ℕ := hL163
-def y383 : List ℕ := hL368
+def x383 := hL163
+def y383 := hL368
 set_option maxHeartbeats 0 in
 theorem c383 : windowCertificate [(x375, y375, 75169), (x379, y379, 13183), (x382, y382, 15823)] x383 y383 9397 = true := by
   decide +kernel
@@ -7964,8 +8293,8 @@ theorem d383 (C : Ctx P m) : St P x383 y383 9397 → False := by
   · exact d379 C
   · exact d382 C
 
-def x384 : List ℕ := hL92
-def y384 : List ℕ := hL324
+def x384 := hL92
+def y384 := hL324
 set_option maxHeartbeats 0 in
 theorem c384 : windowCertificate [(x383, y383, 9397)] x384 y384 6113 = true := by
   decide +kernel
@@ -7976,8 +8305,8 @@ theorem d384 (C : Ctx P m) : St P x384 y384 6113 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d383 C
 
-def x385 : List ℕ := [443] ++ hL71
-def y385 : List ℕ := [1103,1031,823,761,617] ++ hL48
+def x385 := [443] ++ hL71
+def y385 := [1103,1031,823,761,617] ++ hL48
 set_option maxHeartbeats 0 in
 theorem c385 : windowCertificate [] x385 y385 885 = true := by
   decide +kernel
@@ -7985,8 +8314,8 @@ theorem d385 (C : Ctx P m) : St P x385 y385 885 → False := by
   apply ofCertificate C c385 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x386 : List ℕ := [524221] ++ hL239
-def y386 : List ℕ := [2097023,1894271,1696951,1518071,1460167,1120901,786431,780287,699007,528383,524287] ++ hL463
+def x386 := [524221] ++ hL239
+def y386 := [2097023,1894271,1696951,1518071,1460167,1120901,786431,780287,699007,528383,524287] ++ hL463
 set_option maxHeartbeats 0 in
 theorem c386 : windowCertificate [] x386 y386 4193761 = true := by
   decide +kernel
@@ -7994,8 +8323,8 @@ theorem d386 (C : Ctx P m) : St P x386 y386 4193761 → False := by
   apply ofCertificate C c386 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x387 : List ℕ := [1696951,524287] ++ hL239
-def y387 : List ℕ := [10449983,5978143,5224991,4483607,4194271,3145721,1518071,1460167,1120901,1048573,786431,780287,699007,528383,524221] ++ hL463
+def x387 := [1696951,524287] ++ hL239
+def y387 := [10449983,5978143,5224991,4483607,4194271,3145721,1518071,1460167,1120901,1048573,786431,780287,699007,528383,524221] ++ hL463
 set_option maxHeartbeats 0 in
 theorem c387 : windowCertificate [] x387 y387 6787801 = true := by
   decide +kernel
@@ -8003,8 +8332,8 @@ theorem d387 (C : Ctx P m) : St P x387 y387 6787801 → False := by
   apply ofCertificate C c387 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x388 : List ℕ := [12050431,11184127,10102783,4194271,524287] ++ hL239
-def y388 : List ℕ := [10449983,8761007,8454143,8096383,5978143,5840671,5224991,5011927,4849367,4483607,3145721,2097023,1894271,1696951,1518071,1460167,1120901,1048573,786431,780287,699007,528383,524221] ++ hL463
+def x388 := [12050431,11184127,10102783,4194271,524287] ++ hL239
+def y388 := [10449983,8761007,8454143,8096383,5978143,5840671,5224991,5011927,4849367,4483607,3145721,2097023,1894271,1696951,1518071,1460167,1120901,1048573,786431,780287,699007,528383,524221] ++ hL463
 set_option maxHeartbeats 0 in
 theorem c388 : windowCertificate [] x388 y388 12050431 = true := by
   decide +kernel
@@ -8012,8 +8341,8 @@ theorem d388 (C : Ctx P m) : St P x388 y388 12050431 → False := by
   apply ofCertificate C c388 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x389 : List ℕ := [4194271,524287] ++ hL239
-def y389 : List ℕ := [10449983,10181711,10102783,8761007,8454143,8096383,5978143,5840671,5224991,5011927,4849367,4483607,3145721,2097023,1894271,1696951,1518071,1460167,1120901,1048573,786431,780287,699007,528383,524221] ++ hL463
+def x389 := [4194271,524287] ++ hL239
+def y389 := [10449983,10181711,10102783,8761007,8454143,8096383,5978143,5840671,5224991,5011927,4849367,4483607,3145721,2097023,1894271,1696951,1518071,1460167,1120901,1048573,786431,780287,699007,528383,524221] ++ hL463
 set_option maxHeartbeats 0 in
 theorem c389 : windowCertificate [] x389 y389 8388541 = true := by
   decide +kernel
@@ -8021,8 +8350,8 @@ theorem d389 (C : Ctx P m) : St P x389 y389 8388541 → False := by
   apply ofCertificate C c389 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x390 : List ℕ := [4194271,524287] ++ hL239
-def y390 : List ℕ := [5978143,5840671,5224991,5011927,4849367,4483607,3145721,2097023,1894271,1696951,1518071,1460167,1120901,1048573,786431,780287,699007,528383,524221] ++ hL463
+def x390 := [4194271,524287] ++ hL239
+def y390 := [5978143,5840671,5224991,5011927,4849367,4483607,3145721,2097023,1894271,1696951,1518071,1460167,1120901,1048573,786431,780287,699007,528383,524221] ++ hL463
 set_option maxHeartbeats 0 in
 theorem c390 : windowCertificate [(x388, y388, 12050431), (x389, y389, 8388541)] x390 y390 4194271 = true := by
   decide +kernel
@@ -8034,8 +8363,8 @@ theorem d390 (C : Ctx P m) : St P x390 y390 4194271 → False := by
   · exact d388 C
   · exact d389 C
 
-def x391 : List ℕ := [4194271,524287] ++ hL239
-def y391 : List ℕ := [5224991,5011927,4849367,4483607,3145721,2097023,1894271,1696951,1518071,1460167,1120901,1048573,786431,780287,699007,528383,524221] ++ hL463
+def x391 := [4194271,524287] ++ hL239
+def y391 := [5224991,5011927,4849367,4483607,3145721,2097023,1894271,1696951,1518071,1460167,1120901,1048573,786431,780287,699007,528383,524221] ++ hL463
 set_option maxHeartbeats 0 in
 theorem c391 : windowCertificate [(x390, y390, 4194271)] x391 y391 4194271 = true := by
   decide +kernel
@@ -8046,8 +8375,8 @@ theorem d391 (C : Ctx P m) : St P x391 y391 4194271 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d390 C
 
-def x392 : List ℕ := [524287] ++ hL239
-def y392 : List ℕ := [5224991,5011927,4849367,4483607,4194271,3145721,2097023,1894271,1696951,1518071,1460167,1120901,1048573,786431,780287,699007,528383,524221] ++ hL463
+def x392 := [524287] ++ hL239
+def y392 := [5224991,5011927,4849367,4483607,4194271,3145721,2097023,1894271,1696951,1518071,1460167,1120901,1048573,786431,780287,699007,528383,524221] ++ hL463
 set_option maxHeartbeats 0 in
 theorem c392 : windowCertificate [] x392 y392 4194289 = true := by
   decide +kernel
@@ -8055,8 +8384,8 @@ theorem d392 (C : Ctx P m) : St P x392 y392 4194289 → False := by
   apply ofCertificate C c392 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x393 : List ℕ := [524287] ++ hL239
-def y393 : List ℕ := [1120901,1048573,786431,780287,699007,528383,524221] ++ hL463
+def x393 := [524287] ++ hL239
+def y393 := [1120901,1048573,786431,780287,699007,528383,524221] ++ hL463
 set_option maxHeartbeats 0 in
 theorem c393 : windowCertificate [(x387, y387, 6787801), (x391, y391, 4194271), (x392, y392, 4194289)] x393 y393 1048573 = true := by
   decide +kernel
@@ -8069,8 +8398,8 @@ theorem d393 (C : Ctx P m) : St P x393 y393 1048573 → False := by
   · exact d391 C
   · exact d392 C
 
-def x394 : List ℕ := hL239
-def y394 : List ℕ := hL463
+def x394 := hL239
+def y394 := hL463
 set_option maxHeartbeats 0 in
 theorem c394 : windowCertificate [(x386, y386, 4193761), (x393, y393, 1048573)] x394 y394 524221 = true := by
   decide +kernel
@@ -8082,8 +8411,8 @@ theorem d394 (C : Ctx P m) : St P x394 y394 524221 → False := by
   · exact d386 C
   · exact d393 C
 
-def x395 : List ℕ := [1048447,699007,524287] ++ hL226
-def y395 : List ℕ := [786431,528383,451103,404113,326561,305471,262127,262111] ++ hL428
+def x395 := [1048447,699007,524287] ++ hL226
+def y395 := [786431,528383,451103,404113,326561,305471,262127,262111] ++ hL428
 set_option maxHeartbeats 0 in
 theorem c395 : windowCertificate [] x395 y395 1048447 = true := by
   decide +kernel
@@ -8091,8 +8420,8 @@ theorem d395 (C : Ctx P m) : St P x395 y395 1048447 → False := by
   apply ofCertificate C c395 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x396 : List ℕ := [1048447,524287] ++ hL226
-def y396 : List ℕ := [786431,780287,699007,528383,451103,404113,326561,305471,262127,262111] ++ hL428
+def x396 := [1048447,524287] ++ hL226
+def y396 := [786431,780287,699007,528383,451103,404113,326561,305471,262127,262111] ++ hL428
 set_option maxHeartbeats 0 in
 theorem c396 : windowCertificate [] x396 y396 1048447 = true := by
   decide +kernel
@@ -8100,8 +8429,8 @@ theorem d396 (C : Ctx P m) : St P x396 y396 1048447 → False := by
   apply ofCertificate C c396 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x397 : List ℕ := hL226
-def y397 : List ℕ := [326561,305471,262127,262111] ++ hL428
+def x397 := hL226
+def y397 := [326561,305471,262127,262111] ++ hL428
 set_option maxHeartbeats 0 in
 theorem c397 : windowCertificate [(x395, y395, 1048447), (x396, y396, 1048447)] x397 y397 262141 = true := by
   decide +kernel
@@ -8113,8 +8442,8 @@ theorem d397 (C : Ctx P m) : St P x397 y397 262141 → False := by
   · exact d395 C
   · exact d396 C
 
-def x398 : List ℕ := hL177
-def y398 : List ℕ := hL257
+def x398 := hL177
+def y398 := hL257
 set_option maxHeartbeats 0 in
 theorem c398 : windowCertificate [(x394, y394, 524221), (x397, y397, 262141)] x398 y398 4933 = true := by
   decide +kernel
@@ -8126,8 +8455,8 @@ theorem d398 (C : Ctx P m) : St P x398 y398 4933 → False := by
   · exact d394 C
   · exact d397 C
 
-def x399 : List ℕ := [8191,5503] ++ hL149
-def y399 : List ℕ := [16381,14207,9397,7103,6143,4933] ++ hL232
+def x399 := [8191,5503] ++ hL149
+def y399 := [16381,14207,9397,7103,6143,4933] ++ hL232
 set_option maxHeartbeats 0 in
 theorem c399 : windowCertificate [] x399 y399 32761 = true := by
   decide +kernel
@@ -8135,8 +8464,8 @@ theorem d399 (C : Ctx P m) : St P x399 y399 32761 → False := by
   apply ofCertificate C c399 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x400 : List ℕ := [10108927,4194271,1048573,524287,131071,16381,12721,8191,6361,3181] ++ hL124
-def y400 : List ℕ := [17934431,12482321,12050431,6291437,5978143,4483607,3761231,1120901,947711,786431,780287,470153,393143,195071,157951,118463,70607,48767,9871,6143,3701,2467] ++ hL199
+def x400 := [10108927,4194271,1048573,524287,131071,16381,12721,8191,6361,3181] ++ hL124
+def y400 := [17934431,12482321,12050431,6291437,5978143,4483607,3761231,1120901,947711,786431,780287,470153,393143,195071,157951,118463,70607,48767,9871,6143,3701,2467] ++ hL199
 set_option maxHeartbeats 0 in
 theorem c400 : windowCertificate [] x400 y400 20217853 = true := by
   decide +kernel
@@ -8144,8 +8473,8 @@ theorem d400 (C : Ctx P m) : St P x400 y400 20217853 → False := by
   apply ofCertificate C c400 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x401 : List ℕ := [1048573,524287,131071,16381,12721,8191,6361,3181] ++ hL124
-def y401 : List ℕ := [3761231,1120901,947711,786431,780287,470153,393143,195071,157951,118463,70607,48767,9871,6143,3701,2467] ++ hL199
+def x401 := [1048573,524287,131071,16381,12721,8191,6361,3181] ++ hL124
+def y401 := [3761231,1120901,947711,786431,780287,470153,393143,195071,157951,118463,70607,48767,9871,6143,3701,2467] ++ hL199
 set_option maxHeartbeats 0 in
 theorem c401 : windowCertificate [(x400, y400, 20217853)] x401 y401 2097145 = true := by
   decide +kernel
@@ -8156,8 +8485,8 @@ theorem d401 (C : Ctx P m) : St P x401 y401 2097145 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d400 C
 
-def x402 : List ℕ := hL124
-def y402 : List ℕ := [2467] ++ hL199
+def x402 := hL124
+def y402 := [2467] ++ hL199
 set_option maxHeartbeats 0 in
 theorem c402 : windowCertificate [(x401, y401, 2097145)] x402 y402 2941 = true := by
   decide +kernel
@@ -8168,8 +8497,8 @@ theorem d402 (C : Ctx P m) : St P x402 y402 2941 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d401 C
 
-def x403 : List ℕ := hL96
-def y403 : List ℕ := [2207,2063,1523,1471] ++ hL146
+def x403 := hL96
+def y403 := [2207,2063,1523,1471] ++ hL146
 set_option maxHeartbeats 0 in
 theorem c403 : windowCertificate [] x403 y403 2465 = true := by
   decide +kernel
@@ -8177,8 +8506,8 @@ theorem d403 (C : Ctx P m) : St P x403 y403 2465 → False := by
   apply ofCertificate C c403 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x404 : List ℕ := [50893,25447,8191,3181,823,761] ++ hL71
-def y404 : List ℕ := [39503,36527,35327,19751,16381,8831,6361,6143,4937,2207,2063,1471,1103,1031,887] ++ hL80
+def x404 := [50893,25447,8191,3181,823,761] ++ hL71
+def y404 := [39503,36527,35327,19751,16381,8831,6361,6143,4937,2207,2063,1471,1103,1031,887] ++ hL80
 set_option maxHeartbeats 0 in
 theorem c404 : windowCertificate [] x404 y404 50893 = true := by
   decide +kernel
@@ -8186,8 +8515,8 @@ theorem d404 (C : Ctx P m) : St P x404 y404 50893 → False := by
   apply ofCertificate C c404 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x405 : List ℕ := [823,761] ++ hL71
-def y405 : List ℕ := [2207,2063,1471,1103,1031,887] ++ hL80
+def x405 := [823,761] ++ hL71
+def y405 := [2207,2063,1471,1103,1031,887] ++ hL80
 set_option maxHeartbeats 0 in
 theorem c405 : windowCertificate [(x404, y404, 50893)] x405 y405 1645 = true := by
   decide +kernel
@@ -8198,8 +8527,8 @@ theorem d405 (C : Ctx P m) : St P x405 y405 1645 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d404 C
 
-def x406 : List ℕ := [56767,1471,887] ++ hL102
-def y406 : List ℕ := [262127,195071,131071,131063,70607,66047,48767,39503,33023,19751,8191,6143,5503,4937,4127,3547,2063,1523,1103,1031] ++ hL142
+def x406 := [56767,1471,887] ++ hL102
+def y406 := [262127,195071,131071,131063,70607,66047,48767,39503,33023,19751,8191,6143,5503,4937,4127,3547,2063,1523,1103,1031] ++ hL142
 set_option maxHeartbeats 0 in
 theorem c406 : windowCertificate [] x406 y406 227065 = true := by
   decide +kernel
@@ -8207,8 +8536,8 @@ theorem d406 (C : Ctx P m) : St P x406 y406 227065 → False := by
   apply ofCertificate C c406 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x407 : List ℕ := [75181,65983,37591,8191,1471,1031] ++ hL102
-def y407 : List ℕ := [395897,316031,262111,196583,131071,70607,39503,19751,16381,14207,9397,7103,6143,4937,1523,1103] ++ hL169
+def x407 := [75181,65983,37591,8191,1471,1031] ++ hL102
+def y407 := [395897,316031,262111,196583,131071,70607,39503,19751,16381,14207,9397,7103,6143,4937,1523,1103] ++ hL169
 set_option maxHeartbeats 0 in
 theorem c407 : windowCertificate [] x407 y407 300721 = true := by
   decide +kernel
@@ -8216,8 +8545,8 @@ theorem d407 (C : Ctx P m) : St P x407 y407 300721 → False := by
   apply ofCertificate C c407 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x408 : List ℕ := [262111,131071,65983,37591,8191,1471,1031] ++ hL102
-def y408 : List ℕ := [395897,316031,196583,75181,70607,39503,19751,16381,14207,9397,7103,6143,4937,1523,1103] ++ hL169
+def x408 := [262111,131071,65983,37591,8191,1471,1031] ++ hL102
+def y408 := [395897,316031,196583,75181,70607,39503,19751,16381,14207,9397,7103,6143,4937,1523,1103] ++ hL169
 set_option maxHeartbeats 0 in
 theorem c408 : windowCertificate [] x408 y408 524221 = true := by
   decide +kernel
@@ -8225,8 +8554,8 @@ theorem d408 (C : Ctx P m) : St P x408 y408 524221 → False := by
   apply ofCertificate C c408 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x409 : List ℕ := [524287,524221,262111,131071,75181,37591,8191,1471,1031] ++ hL102
-def y409 : List ℕ := [786431,316031,196583,70607,65983,39503,19751,16381,14207,9397,7103,6143,4937,1523,1103] ++ hL169
+def x409 := [524287,524221,262111,131071,75181,37591,8191,1471,1031] ++ hL102
+def y409 := [786431,316031,196583,70607,65983,39503,19751,16381,14207,9397,7103,6143,4937,1523,1103] ++ hL169
 set_option maxHeartbeats 0 in
 theorem c409 : windowCertificate [] x409 y409 1048573 = true := by
   decide +kernel
@@ -8234,8 +8563,8 @@ theorem d409 (C : Ctx P m) : St P x409 y409 1048573 → False := by
   apply ofCertificate C c409 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x410 : List ℕ := [37591,8191,1471,1031] ++ hL102
-def y410 : List ℕ := [39503,19751,16381,14207,9397,7103,6143,4937,1523,1103] ++ hL169
+def x410 := [37591,8191,1471,1031] ++ hL102
+def y410 := [39503,19751,16381,14207,9397,7103,6143,4937,1523,1103] ++ hL169
 set_option maxHeartbeats 0 in
 theorem c410 : windowCertificate [(x407, y407, 300721), (x408, y408, 524221), (x409, y409, 1048573)] x410 y410 37591 = true := by
   decide +kernel
@@ -8248,8 +8577,8 @@ theorem d410 (C : Ctx P m) : St P x410 y410 37591 → False := by
   · exact d408 C
   · exact d409 C
 
-def x411 : List ℕ := [1471,1031] ++ hL102
-def y411 : List ℕ := [7103,6143,4937,1523,1103] ++ hL169
+def x411 := [1471,1031] ++ hL102
+def y411 := [7103,6143,4937,1523,1103] ++ hL169
 set_option maxHeartbeats 0 in
 theorem c411 : windowCertificate [(x410, y410, 37591)] x411 y411 5881 = true := by
   decide +kernel
@@ -8260,8 +8589,8 @@ theorem d411 (C : Ctx P m) : St P x411 y411 5881 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d410 C
 
-def x412 : List ℕ := [524287,524221,262111,131071,25447,8191,3181,1523,1471] ++ hL102
-def y412 : List ℕ := [786431,316031,305363,196583,152681,70607,50893,39503,36551,19751,16381,9137,6361,6143,6091,4937,2063,1151,1103,1031] ++ hL169
+def x412 := [524287,524221,262111,131071,25447,8191,3181,1523,1471] ++ hL102
+def y412 := [786431,316031,305363,196583,152681,70607,50893,39503,36551,19751,16381,9137,6361,6143,6091,4937,2063,1151,1103,1031] ++ hL169
 set_option maxHeartbeats 0 in
 theorem c412 : windowCertificate [] x412 y412 1048573 = true := by
   decide +kernel
@@ -8269,8 +8598,8 @@ theorem d412 (C : Ctx P m) : St P x412 y412 1048573 → False := by
   apply ofCertificate C c412 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x413 : List ℕ := [3181,1523,1471] ++ hL102
-def y413 : List ℕ := [4937,2063,1151,1103,1031] ++ hL169
+def x413 := [3181,1523,1471] ++ hL102
+def y413 := [4937,2063,1151,1103,1031] ++ hL169
 set_option maxHeartbeats 0 in
 theorem c413 : windowCertificate [(x412, y412, 1048573)] x413 y413 3181 = true := by
   decide +kernel
@@ -8281,8 +8610,8 @@ theorem d413 (C : Ctx P m) : St P x413 y413 3181 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d412 C
 
-def x414 : List ℕ := [194911,131071,8191,6091,5503,1523,1471] ++ hL102
-def y414 : List ℕ := [196583,132071,73091,70607,60901,39503,19751,16381,14207,7103,6143,4937,4127,3181,2063,1151,1103,1031] ++ hL169
+def x414 := [194911,131071,8191,6091,5503,1523,1471] ++ hL102
+def y414 := [196583,132071,73091,70607,60901,39503,19751,16381,14207,7103,6143,4937,4127,3181,2063,1151,1103,1031] ++ hL169
 set_option maxHeartbeats 0 in
 theorem c414 : windowCertificate [] x414 y414 194911 = true := by
   decide +kernel
@@ -8290,8 +8619,8 @@ theorem d414 (C : Ctx P m) : St P x414 y414 194911 → False := by
   apply ofCertificate C c414 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x415 : List ℕ := [8191,6091,5503,1523,1471] ++ hL102
-def y415 : List ℕ := [39503,19751,16381,14207,7103,6143,4937,4127,3181,2063,1151,1103,1031] ++ hL169
+def x415 := [8191,6091,5503,1523,1471] ++ hL102
+def y415 := [39503,19751,16381,14207,7103,6143,4937,4127,3181,2063,1151,1103,1031] ++ hL169
 set_option maxHeartbeats 0 in
 theorem c415 : windowCertificate [(x414, y414, 194911)] x415 y415 32761 = true := by
   decide +kernel
@@ -8302,8 +8631,8 @@ theorem d415 (C : Ctx P m) : St P x415 y415 32761 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d414 C
 
-def x416 : List ℕ := [1471] ++ hL102
-def y416 : List ℕ := [2663,2063,1523,1151,1103,1031] ++ hL169
+def x416 := [1471] ++ hL102
+def y416 := [2663,2063,1523,1151,1103,1031] ++ hL169
 set_option maxHeartbeats 0 in
 theorem c416 : windowCertificate [] x416 y416 2941 = true := by
   decide +kernel
@@ -8311,8 +8640,8 @@ theorem d416 (C : Ctx P m) : St P x416 y416 2941 → False := by
   apply ofCertificate C c416 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x417 : List ℕ := hL102
-def y417 : List ℕ := [1471,1151,1103,1031] ++ hL169
+def x417 := hL102
+def y417 := [1471,1151,1103,1031] ++ hL169
 set_option maxHeartbeats 0 in
 theorem c417 : windowCertificate [] x417 y417 823 = true := by
   decide +kernel
@@ -8320,8 +8649,8 @@ theorem d417 (C : Ctx P m) : St P x417 y417 823 → False := by
   apply ofCertificate C c417 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x418 : List ℕ := hL102
-def y418 : List ℕ := hL142
+def x418 := hL102
+def y418 := hL142
 set_option maxHeartbeats 0 in
 theorem c418 : windowCertificate [(x406, y406, 227065), (x411, y411, 5881), (x413, y413, 3181), (x415, y415, 32761), (x416, y416, 2941), (x417, y417, 823)] x418 y418 823 = true := by
   decide +kernel
@@ -8337,8 +8666,8 @@ theorem d418 (C : Ctx P m) : St P x418 y418 823 → False := by
   · exact d416 C
   · exact d417 C
 
-def x419 : List ℕ := hL71
-def y419 : List ℕ := [1151,1103,1031,887,827,823] ++ hL117
+def x419 := hL71
+def y419 := [1151,1103,1031,887,827,823] ++ hL117
 set_option maxHeartbeats 0 in
 theorem c419 : windowCertificate [] x419 y419 1009 = true := by
   decide +kernel
@@ -8346,8 +8675,8 @@ theorem d419 (C : Ctx P m) : St P x419 y419 1009 → False := by
   apply ofCertificate C c419 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x420 : List ℕ := hL71
-def y420 : List ℕ := hL80
+def x420 := hL71
+def y420 := hL80
 set_option maxHeartbeats 0 in
 theorem c420 : windowCertificate [(x405, y405, 1645), (x418, y418, 823), (x419, y419, 1009)] x420 y420 505 = true := by
   decide +kernel
@@ -8360,8 +8689,8 @@ theorem d420 (C : Ctx P m) : St P x420 y420 505 → False := by
   · exact d418 C
   · exact d419 C
 
-def x421 : List ℕ := hL71
-def y421 : List ℕ := hL21
+def x421 := hL71
+def y421 := hL21
 set_option maxHeartbeats 0 in
 theorem c421 : windowCertificate [(x93, y93, 101761), (x94, y94, 8253), (x95, y95, 4943), (x97, y97, 121921), (x186, y186, 5503), (x220, y220, 6143), (x222, y222, 52321), (x230, y230, 56821), (x231, y231, 11743), (x244, y244, 7621), (x331, y331, 5857), (x333, y333, 12721), (x373, y373, 5503), (x374, y374, 8191), (x384, y384, 6113), (x385, y385, 885), (x398, y398, 4933), (x399, y399, 32761), (x402, y402, 2941), (x403, y403, 2465), (x420, y420, 505)] x421 y421 253 = true := by
   decide +kernel
@@ -8392,8 +8721,8 @@ theorem d421 (C : Ctx P m) : St P x421 y421 253 → False := by
   · exact d403 C
   · exact d420 C
 
-def x422 : List ℕ := [367,191] ++ hL55
-def y422 : List ℕ := [617,443,383,257,137,127,73,71,47,17,3]
+def x422 := [367,191] ++ hL55
+def y422 := [617,443,383,257,137,127,73,71,47,17,3]
 set_option maxHeartbeats 0 in
 theorem c422 : windowCertificate [] x422 y422 733 = true := by
   decide +kernel
@@ -8401,8 +8730,8 @@ theorem d422 (C : Ctx P m) : St P x422 y422 733 → False := by
   apply ofCertificate C c422 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x423 : List ℕ := hL55
-def y423 : List ℕ := [191,137,127,73,71,47,17,3]
+def x423 := hL55
+def y423 := [191,137,127,73,71,47,17,3]
 set_option maxHeartbeats 0 in
 theorem c423 : windowCertificate [] x423 y423 205 = true := by
   decide +kernel
@@ -8410,8 +8739,8 @@ theorem d423 (C : Ctx P m) : St P x423 y423 205 → False := by
   apply ofCertificate C c423 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x424 : List ℕ := hL55
-def y424 : List ℕ := [127,73,71,47,17,3]
+def x424 := hL55
+def y424 := [127,73,71,47,17,3]
 set_option maxHeartbeats 0 in
 theorem c424 : windowCertificate [(x422, y422, 733), (x423, y423, 205)] x424 y424 103 = true := by
   decide +kernel
@@ -8423,8 +8752,8 @@ theorem d424 (C : Ctx P m) : St P x424 y424 103 → False := by
   · exact d422 C
   · exact d423 C
 
-def x425 : List ℕ := [127] ++ hL38
-def y425 : List ℕ := [191,137,103,73,71,47,17,3]
+def x425 := [127] ++ hL38
+def y425 := [191,137,103,73,71,47,17,3]
 set_option maxHeartbeats 0 in
 theorem c425 : windowCertificate [] x425 y425 127 = true := by
   decide +kernel
@@ -8432,8 +8761,8 @@ theorem d425 (C : Ctx P m) : St P x425 y425 127 → False := by
   apply ofCertificate C c425 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x426 : List ℕ := hL38
-def y426 : List ℕ := [71,47,17,3]
+def x426 := hL38
+def y426 := [71,47,17,3]
 set_option maxHeartbeats 0 in
 theorem c426 : windowCertificate [(x38, y38, 761), (x39, y39, 8221), (x40, y40, 7591), (x43, y43, 5857), (x91, y91, 289), (x421, y421, 253), (x424, y424, 103), (x425, y425, 127)] x426 y426 43 = true := by
   decide +kernel
@@ -8451,8 +8780,8 @@ theorem d426 (C : Ctx P m) : St P x426 y426 43 → False := by
   · exact d424 C
   · exact d425 C
 
-def x427 : List ℕ := [1033] ++ hL70
-def y427 : List ℕ := [9343,8831,8263,8191,7591,6197,6143,5693,4783,3301,2207,1663,1523,1471,1103] ++ hL194
+def x427 := [1033] ++ hL70
+def y427 := [9343,8831,8263,8191,7591,6197,6143,5693,4783,3301,2207,1663,1523,1471,1103] ++ hL194
 set_option maxHeartbeats 0 in
 theorem c427 : windowCertificate [] x427 y427 16513 = true := by
   decide +kernel
@@ -8460,8 +8789,8 @@ theorem d427 (C : Ctx P m) : St P x427 y427 16513 → False := by
   apply ofCertificate C c427 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x428 : List ℕ := [131071,26407,3301] ++ hL108
-def y428 : List ℕ := [144383,70607,52813,38543,33791,28031,18047,13723,9343,8447,8191,6203,6143,4817] ++ hL271
+def x428 := [131071,26407,3301] ++ hL108
+def y428 := [144383,70607,52813,38543,33791,28031,18047,13723,9343,8447,8191,6203,6143,4817] ++ hL271
 set_option maxHeartbeats 0 in
 theorem c428 : windowCertificate [] x428 y428 131071 = true := by
   decide +kernel
@@ -8469,8 +8798,8 @@ theorem d428 (C : Ctx P m) : St P x428 y428 131071 → False := by
   apply ofCertificate C c428 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x429 : List ℕ := [16381,8191,7591] ++ hL108
-def y429 : List ℕ := [48767,33791,18047,16763,8447] ++ hL336
+def x429 := [16381,8191,7591] ++ hL108
+def y429 := [48767,33791,18047,16763,8447] ++ hL336
 set_option maxHeartbeats 0 in
 theorem c429 : windowCertificate [] x429 y429 32761 = true := by
   decide +kernel
@@ -8478,8 +8807,8 @@ theorem d429 (C : Ctx P m) : St P x429 y429 32761 → False := by
   apply ofCertificate C c429 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x430 : List ℕ := [1048573,770047,524287,524221,262111,131071,9343] ++ hL161
-def y430 : List ℕ := [49938431,33292033,28111871,26922241,17934431,13946123,12050431,6291437,5978143,4620281,4483607,4194271,3587711,2324353,1756991,1120901,896927,786431,780287,288767,196583,195071,144383,70607,48767,18301,18047,16381] ++ hL365
+def x430 := [1048573,770047,524287,524221,262111,131071,9343] ++ hL161
+def y430 := [49938431,33292033,28111871,26922241,17934431,13946123,12050431,6291437,5978143,4620281,4483607,4194271,3587711,2324353,1756991,1120901,896927,786431,780287,288767,196583,195071,144383,70607,48767,18301,18047,16381] ++ hL365
 set_option maxHeartbeats 0 in
 theorem c430 : windowCertificate [] x430 y430 33554305 = true := by
   decide +kernel
@@ -8487,8 +8816,8 @@ theorem d430 (C : Ctx P m) : St P x430 y430 33554305 → False := by
   apply ofCertificate C c430 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x431 : List ℕ := [524287,524221,262111,131071,9343] ++ hL161
-def y431 : List ℕ := [288767,196583,195071,144383,70607,48767,18301,18047,16381] ++ hL365
+def x431 := [524287,524221,262111,131071,9343] ++ hL161
+def y431 := [288767,196583,195071,144383,70607,48767,18301,18047,16381] ++ hL365
 set_option maxHeartbeats 0 in
 theorem c431 : windowCertificate [(x430, y430, 33554305)] x431 y431 524287 = true := by
   decide +kernel
@@ -8499,8 +8828,8 @@ theorem d431 (C : Ctx P m) : St P x431 y431 524287 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d430 C
 
-def x432 : List ℕ := [131071,9343] ++ hL161
-def y432 : List ℕ := [196583,195071,144383,70607,48767,18301,18047,16381] ++ hL365
+def x432 := [131071,9343] ++ hL161
+def y432 := [196583,195071,144383,70607,48767,18301,18047,16381] ++ hL365
 set_option maxHeartbeats 0 in
 theorem c432 : windowCertificate [(x431, y431, 524287)] x432 y432 131071 = true := by
   decide +kernel
@@ -8511,8 +8840,8 @@ theorem d432 (C : Ctx P m) : St P x432 y432 131071 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d431 C
 
-def x433 : List ℕ := [18301,16381] ++ hL161
-def y433 : List ℕ := [144383,131071,74167,70607,48767,28031,18541,18047] ++ hL393
+def x433 := [18301,16381] ++ hL161
+def y433 := [144383,131071,74167,70607,48767,28031,18541,18047] ++ hL393
 set_option maxHeartbeats 0 in
 theorem c433 : windowCertificate [] x433 y433 146401 = true := by
   decide +kernel
@@ -8520,8 +8849,8 @@ theorem d433 (C : Ctx P m) : St P x433 y433 146401 → False := by
   apply ofCertificate C c433 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x434 : List ℕ := [33548287,524287,131071,18541,16381] ++ hL161
-def y434 : List ℕ := [82578623,67108351,28111871,26922241,16777183,12050431,10457123,9492991,7119743,6881551,4619441,4424767,4194271,3145721,3079627,2373247,1756991,1155071,1048573,829643,786431,770047,393143,288767,144383,70607,18301,18047] ++ hL393
+def x434 := [33548287,524287,131071,18541,16381] ++ hL161
+def y434 := [82578623,67108351,28111871,26922241,16777183,12050431,10457123,9492991,7119743,6881551,4619441,4424767,4194271,3145721,3079627,2373247,1756991,1155071,1048573,829643,786431,770047,393143,288767,144383,70607,18301,18047] ++ hL393
 set_option maxHeartbeats 0 in
 theorem c434 : windowCertificate [] x434 y434 67096573 = true := by
   decide +kernel
@@ -8529,8 +8858,8 @@ theorem d434 (C : Ctx P m) : St P x434 y434 67096573 → False := by
   apply ofCertificate C c434 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x435 : List ℕ := [524287,131071,18541,16381] ++ hL161
-def y435 : List ℕ := [16777183,12050431,10457123,9492991,7119743,6881551,4619441,4424767,4194271,3145721,3079627,2373247,1756991,1155071,1048573,829643,786431,770047,393143,288767,144383,70607,18301,18047] ++ hL393
+def x435 := [524287,131071,18541,16381] ++ hL161
+def y435 := [16777183,12050431,10457123,9492991,7119743,6881551,4619441,4424767,4194271,3145721,3079627,2373247,1756991,1155071,1048573,829643,786431,770047,393143,288767,144383,70607,18301,18047] ++ hL393
 set_option maxHeartbeats 0 in
 theorem c435 : windowCertificate [(x434, y434, 67096573)] x435 y435 16777153 = true := by
   decide +kernel
@@ -8541,8 +8870,8 @@ theorem d435 (C : Ctx P m) : St P x435 y435 16777153 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d434 C
 
-def x436 : List ℕ := [16381] ++ hL161
-def y436 : List ℕ := [18301,18047] ++ hL393
+def x436 := [16381] ++ hL161
+def y436 := [18301,18047] ++ hL393
 set_option maxHeartbeats 0 in
 theorem c436 : windowCertificate [(x435, y435, 16777153)] x436 y436 16381 = true := by
   decide +kernel
@@ -8553,8 +8882,8 @@ theorem d436 (C : Ctx P m) : St P x436 y436 16381 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d435 C
 
-def x437 : List ℕ := [146407,131071,18541,18301] ++ hL161
-def y437 : List ℕ := [524287,288767,262111,196583,144383,70607,18047,16381] ++ hL393
+def x437 := [146407,131071,18541,18301] ++ hL161
+def y437 := [524287,288767,262111,196583,144383,70607,18047,16381] ++ hL393
 set_option maxHeartbeats 0 in
 theorem c437 : windowCertificate [] x437 y437 585625 = true := by
   decide +kernel
@@ -8562,8 +8891,8 @@ theorem d437 (C : Ctx P m) : St P x437 y437 585625 → False := by
   apply ofCertificate C c437 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x438 : List ℕ := [2373247,524287,524221,262111,131071,18541,18301] ++ hL161
-def y438 : List ℕ := [3145721,1155071,1048573,829643,786431,770047,288767,196583,146407,144383,70607,18047,16381] ++ hL393
+def x438 := [2373247,524287,524221,262111,131071,18541,18301] ++ hL161
+def y438 := [3145721,1155071,1048573,829643,786431,770047,288767,196583,146407,144383,70607,18047,16381] ++ hL393
 set_option maxHeartbeats 0 in
 theorem c438 : windowCertificate [] x438 y438 2373247 = true := by
   decide +kernel
@@ -8571,8 +8900,8 @@ theorem d438 (C : Ctx P m) : St P x438 y438 2373247 → False := by
   apply ofCertificate C c438 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x439 : List ℕ := [4194271,1048573,770047,524287,262111,131071,18541,18301] ++ hL161
-def y439 : List ℕ := [7119743,6291437,4620281,2373247,786431,524221,288767,196583,146407,144383,70607,18047,16381] ++ hL393
+def x439 := [4194271,1048573,770047,524287,262111,131071,18541,18301] ++ hL161
+def y439 := [7119743,6291437,4620281,2373247,786431,524221,288767,196583,146407,144383,70607,18047,16381] ++ hL393
 set_option maxHeartbeats 0 in
 theorem c439 : windowCertificate [] x439 y439 8388541 = true := by
   decide +kernel
@@ -8580,8 +8909,8 @@ theorem d439 (C : Ctx P m) : St P x439 y439 8388541 → False := by
   apply ofCertificate C c439 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x440 : List ℕ := [262111,131071,18541,18301] ++ hL161
-def y440 : List ℕ := [288767,196583,146407,144383,70607,18047,16381] ++ hL393
+def x440 := [262111,131071,18541,18301] ++ hL161
+def y440 := [288767,196583,146407,144383,70607,18047,16381] ++ hL393
 set_option maxHeartbeats 0 in
 theorem c440 : windowCertificate [(x438, y438, 2373247), (x439, y439, 8388541)] x440 y440 524221 = true := by
   decide +kernel
@@ -8593,8 +8922,8 @@ theorem d440 (C : Ctx P m) : St P x440 y440 524221 → False := by
   · exact d438 C
   · exact d439 C
 
-def x441 : List ℕ := [18541,18301] ++ hL161
-def y441 : List ℕ := [144383,131071,70607,18047,16381] ++ hL393
+def x441 := [18541,18301] ++ hL161
+def y441 := [144383,131071,70607,18047,16381] ++ hL393
 set_option maxHeartbeats 0 in
 theorem c441 : windowCertificate [] x441 y441 74161 = true := by
   decide +kernel
@@ -8602,8 +8931,8 @@ theorem d441 (C : Ctx P m) : St P x441 y441 74161 → False := by
   apply ofCertificate C c441 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x442 : List ℕ := hL161
-def y442 : List ℕ := hL393
+def x442 := hL161
+def y442 := hL393
 set_option maxHeartbeats 0 in
 theorem c442 : windowCertificate [(x433, y433, 146401), (x436, y436, 16381), (x437, y437, 585625), (x440, y440, 524221), (x441, y441, 74161)] x442 y442 9151 = true := by
   decide +kernel
@@ -8618,8 +8947,8 @@ theorem d442 (C : Ctx P m) : St P x442 y442 9151 → False := by
   · exact d440 C
   · exact d441 C
 
-def x443 : List ℕ := [9343] ++ hL137
-def y443 : List ℕ := [9151] ++ hL365
+def x443 := [9343] ++ hL137
+def y443 := [9151] ++ hL365
 set_option maxHeartbeats 0 in
 theorem c443 : windowCertificate [] x443 y443 9343 = true := by
   decide +kernel
@@ -8627,8 +8956,8 @@ theorem d443 (C : Ctx P m) : St P x443 y443 9343 → False := by
   apply ofCertificate C c443 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x444 : List ℕ := hL137
-def y444 : List ℕ := hL365
+def x444 := hL137
+def y444 := hL365
 set_option maxHeartbeats 0 in
 theorem c444 : windowCertificate [(x432, y432, 131071), (x442, y442, 9151), (x443, y443, 9343)] x444 y444 8191 = true := by
   decide +kernel
@@ -8641,8 +8970,8 @@ theorem d444 (C : Ctx P m) : St P x444 y444 8191 → False := by
   · exact d442 C
   · exact d443 C
 
-def x445 : List ℕ := [8191,1663] ++ hL70
-def y445 : List ℕ := [8447,6203,6143,4817,2207,2161,2111] ++ hL251
+def x445 := [8191,1663] ++ hL70
+def y445 := [8447,6203,6143,4817,2207,2161,2111] ++ hL251
 set_option maxHeartbeats 0 in
 theorem c445 : windowCertificate [] x445 y445 8191 = true := by
   decide +kernel
@@ -8650,8 +8979,8 @@ theorem d445 (C : Ctx P m) : St P x445 y445 8191 → False := by
   apply ofCertificate C c445 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x446 : List ℕ := [262111,131071,8191,2287,2161] ++ hL70
-def y446 : List ℕ := [196583,195071,149503,74167,69151,48767,28031,25931,18541,16381,13721,9343,6143,2111,1663] ++ hL251
+def x446 := [262111,131071,8191,2287,2161] ++ hL70
+def y446 := [196583,195071,149503,74167,69151,48767,28031,25931,18541,16381,13721,9343,6143,2111,1663] ++ hL251
 set_option maxHeartbeats 0 in
 theorem c446 : windowCertificate [] x446 y446 524221 = true := by
   decide +kernel
@@ -8659,8 +8988,8 @@ theorem d446 (C : Ctx P m) : St P x446 y446 524221 → False := by
   apply ofCertificate C c446 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x447 : List ℕ := [8191,2287,2161] ++ hL70
-def y447 : List ℕ := [74167,69151,48767,28031,25931,18541,16381,13721,9343,6143,2111,1663] ++ hL251
+def x447 := [8191,2287,2161] ++ hL70
+def y447 := [74167,69151,48767,28031,25931,18541,16381,13721,9343,6143,2111,1663] ++ hL251
 set_option maxHeartbeats 0 in
 theorem c447 : windowCertificate [(x446, y446, 524221)] x447 y447 131041 = true := by
   decide +kernel
@@ -8671,8 +9000,8 @@ theorem d447 (C : Ctx P m) : St P x447 y447 131041 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d446 C
 
-def x448 : List ℕ := [524287,26407,9343,8191,3301,2161] ++ hL70
-def y448 : List ℕ := [786431,633767,285251,262111,196583,131071,95083,69151,52813,33791,25931,16381,8447,6143,4817,2287,2111,1663] ++ hL251
+def x448 := [524287,26407,9343,8191,3301,2161] ++ hL70
+def y448 := [786431,633767,285251,262111,196583,131071,95083,69151,52813,33791,25931,16381,8447,6143,4817,2287,2111,1663] ++ hL251
 set_option maxHeartbeats 0 in
 theorem c448 : windowCertificate [] x448 y448 524287 = true := by
   decide +kernel
@@ -8680,8 +9009,8 @@ theorem d448 (C : Ctx P m) : St P x448 y448 524287 → False := by
   apply ofCertificate C c448 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x449 : List ℕ := [26407,16381,8191,3301,2161] ++ hL70
-def y449 : List ℕ := [38543,33791,28031,25931,9343,8447,6143,4817,2287,2111,1663] ++ hL251
+def x449 := [26407,16381,8191,3301,2161] ++ hL70
+def y449 := [38543,33791,28031,25931,9343,8447,6143,4817,2287,2111,1663] ++ hL251
 set_option maxHeartbeats 0 in
 theorem c449 : windowCertificate [] x449 y449 52813 = true := by
   decide +kernel
@@ -8689,8 +9018,8 @@ theorem d449 (C : Ctx P m) : St P x449 y449 52813 → False := by
   apply ofCertificate C c449 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x450 : List ℕ := [8191,3301,2161] ++ hL70
-def y450 : List ℕ := [8447,6143,4817,2287,2111,1663] ++ hL251
+def x450 := [8191,3301,2161] ++ hL70
+def y450 := [8447,6143,4817,2287,2111,1663] ++ hL251
 set_option maxHeartbeats 0 in
 theorem c450 : windowCertificate [(x448, y448, 524287), (x449, y449, 52813)] x450 y450 8191 = true := by
   decide +kernel
@@ -8702,8 +9031,8 @@ theorem d450 (C : Ctx P m) : St P x450 y450 8191 → False := by
   · exact d448 C
   · exact d449 C
 
-def x451 : List ℕ := [2161] ++ hL70
-def y451 : List ℕ := [2111,1663] ++ hL251
+def x451 := [2161] ++ hL70
+def y451 := [2111,1663] ++ hL251
 set_option maxHeartbeats 0 in
 theorem c451 : windowCertificate [(x447, y447, 131041), (x450, y450, 8191)] x451 y451 2161 = true := by
   decide +kernel
@@ -8715,8 +9044,8 @@ theorem d451 (C : Ctx P m) : St P x451 y451 2161 → False := by
   · exact d447 C
   · exact d450 C
 
-def x452 : List ℕ := hL70
-def y452 : List ℕ := [3301,2287,2207,2161,2111,1663] ++ hL251
+def x452 := hL70
+def y452 := [3301,2287,2207,2161,2111,1663] ++ hL251
 set_option maxHeartbeats 0 in
 theorem c452 : windowCertificate [] x452 y452 4033 = true := by
   decide +kernel
@@ -8724,8 +9053,8 @@ theorem d452 (C : Ctx P m) : St P x452 y452 4033 → False := by
   apply ofCertificate C c452 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x453 : List ℕ := hL70
-def y453 : List ℕ := hL251
+def x453 := hL70
+def y453 := hL251
 set_option maxHeartbeats 0 in
 theorem c453 : windowCertificate [(x445, y445, 8191), (x451, y451, 2161), (x452, y452, 4033)] x453 y453 1009 = true := by
   decide +kernel
@@ -8738,8 +9067,8 @@ theorem d453 (C : Ctx P m) : St P x453 y453 1009 → False := by
   · exact d451 C
   · exact d452 C
 
-def x454 : List ℕ := hL70
-def y454 : List ℕ := hL15
+def x454 := hL70
+def y454 := hL15
 set_option maxHeartbeats 0 in
 theorem c454 : windowCertificate [(x427, y427, 16513), (x428, y428, 131071), (x429, y429, 32761), (x444, y444, 8191), (x453, y453, 1009)] x454 y454 127 = true := by
   decide +kernel
@@ -8754,8 +9083,8 @@ theorem d454 (C : Ctx P m) : St P x454 y454 127 → False := by
   · exact d444 C
   · exact d453 C
 
-def x455 : List ℕ := [8191,1627,733] ++ hL91
-def y455 : List ℕ := [9887,6143,4943,4397,3253,1523,1033,887,823,761,751] ++ hL97
+def x455 := [8191,1627,733] ++ hL91
+def y455 := [9887,6143,4943,4397,3253,1523,1033,887,823,761,751] ++ hL97
 set_option maxHeartbeats 0 in
 theorem c455 : windowCertificate [] x455 y455 8191 = true := by
   decide +kernel
@@ -8763,8 +9092,8 @@ theorem d455 (C : Ctx P m) : St P x455 y455 8191 → False := by
   apply ofCertificate C c455 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x456 : List ℕ := [262111,210943,131071,8191,6007,1627] ++ hL115
-def y456 : List ℕ := [312383,196583,195071,156971,144167,79103,48767,39551,39047,26161,16381,13183,11743,9887,8807,6143,4943,3253] ++ hL214
+def x456 := [262111,210943,131071,8191,6007,1627] ++ hL115
+def y456 := [312383,196583,195071,156971,144167,79103,48767,39551,39047,26161,16381,13183,11743,9887,8807,6143,4943,3253] ++ hL214
 set_option maxHeartbeats 0 in
 theorem c456 : windowCertificate [] x456 y456 262111 = true := by
   decide +kernel
@@ -8772,8 +9101,8 @@ theorem d456 (C : Ctx P m) : St P x456 y456 262111 → False := by
   apply ofCertificate C c456 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x457 : List ℕ := [262111,131071,8191,6007,1627] ++ hL115
-def y457 : List ℕ := [335161,312383,210943,196583,195071,156971,144167,79103,48767,39551,39047,26161,16381,13183,11743,9887,8807,6143,4943,3253] ++ hL214
+def x457 := [262111,131071,8191,6007,1627] ++ hL115
+def y457 := [335161,312383,210943,196583,195071,156971,144167,79103,48767,39551,39047,26161,16381,13183,11743,9887,8807,6143,4943,3253] ++ hL214
 set_option maxHeartbeats 0 in
 theorem c457 : windowCertificate [] x457 y457 262111 = true := by
   decide +kernel
@@ -8781,8 +9110,8 @@ theorem d457 (C : Ctx P m) : St P x457 y457 262111 → False := by
   apply ofCertificate C c457 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x458 : List ℕ := [131071,8191,6007,1627] ++ hL115
-def y458 : List ℕ := [210943,196583,195071,156971,144167,79103,48767,39551,39047,26161,16381,13183,11743,9887,8807,6143,4943,3253] ++ hL214
+def x458 := [131071,8191,6007,1627] ++ hL115
+def y458 := [210943,196583,195071,156971,144167,79103,48767,39551,39047,26161,16381,13183,11743,9887,8807,6143,4943,3253] ++ hL214
 set_option maxHeartbeats 0 in
 theorem c458 : windowCertificate [(x457, y457, 262111)] x458 y458 131071 = true := by
   decide +kernel
@@ -8793,8 +9122,8 @@ theorem d458 (C : Ctx P m) : St P x458 y458 131071 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d457 C
 
-def x459 : List ℕ := [8191,6007,1627] ++ hL115
-def y459 : List ℕ := [210943,196583,195071,156971,144167,131071,79103,48767,39551,39047,26161,16381,13183,11743,9887,8807,6143,4943,3253] ++ hL214
+def x459 := [8191,6007,1627] ++ hL115
+def y459 := [210943,196583,195071,156971,144167,131071,79103,48767,39551,39047,26161,16381,13183,11743,9887,8807,6143,4943,3253] ++ hL214
 set_option maxHeartbeats 0 in
 theorem c459 : windowCertificate [] x459 y459 262081 = true := by
   decide +kernel
@@ -8802,8 +9131,8 @@ theorem d459 (C : Ctx P m) : St P x459 y459 262081 → False := by
   apply ofCertificate C c459 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x460 : List ℕ := [8191,6007,1627] ++ hL115
-def y460 : List ℕ := [79103,48767,39551,39047,26161,16381,13183,11743,9887,8807,6143,4943,3253] ++ hL214
+def x460 := [8191,6007,1627] ++ hL115
+def y460 := [79103,48767,39551,39047,26161,16381,13183,11743,9887,8807,6143,4943,3253] ++ hL214
 set_option maxHeartbeats 0 in
 theorem c460 : windowCertificate [(x456, y456, 262111), (x458, y458, 131071), (x459, y459, 262081)] x460 y460 131041 = true := by
   decide +kernel
@@ -8816,8 +9145,8 @@ theorem d460 (C : Ctx P m) : St P x460 y460 131041 → False := by
   · exact d458 C
   · exact d459 C
 
-def x461 : List ℕ := [11743,8191,1627] ++ hL115
-def y461 : List ℕ := [9887,9011,8807,6143,6007,4943,3253] ++ hL214
+def x461 := [11743,8191,1627] ++ hL115
+def y461 := [9887,9011,8807,6143,6007,4943,3253] ++ hL214
 set_option maxHeartbeats 0 in
 theorem c461 : windowCertificate [] x461 y461 11743 = true := by
   decide +kernel
@@ -8825,8 +9154,8 @@ theorem d461 (C : Ctx P m) : St P x461 y461 11743 → False := by
   apply ofCertificate C c461 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x462 : List ℕ := [1627] ++ hL115
-def y462 : List ℕ := hL214
+def x462 := [1627] ++ hL115
+def y462 := hL214
 set_option maxHeartbeats 0 in
 theorem c462 : windowCertificate [(x460, y460, 131041), (x461, y461, 11743)] x462 y462 3253 = true := by
   decide +kernel
@@ -8838,8 +9167,8 @@ theorem d462 (C : Ctx P m) : St P x462 y462 3253 → False := by
   · exact d460 C
   · exact d461 C
 
-def x463 : List ℕ := hL115
-def y463 : List ℕ := [4943,2441,2111,1627] ++ hL214
+def x463 := hL115
+def y463 := [4943,2441,2111,1627] ++ hL214
 set_option maxHeartbeats 0 in
 theorem c463 : windowCertificate [] x463 y463 6001 = true := by
   decide +kernel
@@ -8847,8 +9176,8 @@ theorem d463 (C : Ctx P m) : St P x463 y463 6001 → False := by
   apply ofCertificate C c463 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x464 : List ℕ := hL91
-def y464 : List ℕ := [761,751] ++ hL113
+def x464 := hL91
+def y464 := [761,751] ++ hL113
 set_option maxHeartbeats 0 in
 theorem c464 : windowCertificate [] x464 y464 733 = true := by
   decide +kernel
@@ -8856,8 +9185,8 @@ theorem d464 (C : Ctx P m) : St P x464 y464 733 → False := by
   apply ofCertificate C c464 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x465 : List ℕ := hL72
-def y465 : List ℕ := hL32
+def x465 := hL72
+def y465 := hL32
 set_option maxHeartbeats 0 in
 theorem c465 : windowCertificate [(x455, y455, 8191), (x462, y462, 3253), (x463, y463, 6001), (x464, y464, 733)] x465 y465 253 = true := by
   decide +kernel
@@ -8871,8 +9200,8 @@ theorem d465 (C : Ctx P m) : St P x465 y465 253 → False := by
   · exact d463 C
   · exact d464 C
 
-def x466 : List ℕ := hL39
-def y466 : List ℕ := [43,17,3]
+def x466 := hL39
+def y466 := [43,17,3]
 set_option maxHeartbeats 0 in
 theorem c466 : windowCertificate [(x454, y454, 127), (x465, y465, 253)] x466 y466 47 = true := by
   decide +kernel
@@ -8884,8 +9213,8 @@ theorem d466 (C : Ctx P m) : St P x466 y466 47 → False := by
   · exact d454 C
   · exact d465 C
 
-def x467 : List ℕ := [33548287,4194271,131071,16381] ++ hL182
-def y467 : List ℕ := [29321471,23594621,20575487,20414741,17137663,14515583,12482321,10123457,10046207,5774591,5143871,2125471,1723807,1443647,1209631,962431,907223,797051,786431,780287,524287,393143,372871,240607,210943,195071,156971,149503,90227,79103,74167,66943,50207,48767,39551,28031,26161,18541] ++ hL261
+def x467 := [33548287,4194271,131071,16381] ++ hL182
+def y467 := [29321471,23594621,20575487,20414741,17137663,14515583,12482321,10123457,10046207,5774591,5143871,2125471,1723807,1443647,1209631,962431,907223,797051,786431,780287,524287,393143,372871,240607,210943,195071,156971,149503,90227,79103,74167,66943,50207,48767,39551,28031,26161,18541] ++ hL261
 set_option maxHeartbeats 0 in
 theorem c467 : windowCertificate [] x467 y467 33548287 = true := by
   decide +kernel
@@ -8893,8 +9222,8 @@ theorem d467 (C : Ctx P m) : St P x467 y467 33548287 → False := by
   apply ofCertificate C c467 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x468 : List ℕ := [4194271,131071,16381] ++ hL182
-def y468 : List ℕ := [33548287,29321471,23594621,20575487,20414741,17137663,14515583,12482321,10123457,10046207,5774591,5143871,2125471,1723807,1443647,1209631,962431,907223,797051,786431,780287,524287,393143,372871,240607,210943,195071,156971,149503,90227,79103,74167,66943,50207,48767,39551,28031,26161,18541] ++ hL261
+def x468 := [4194271,131071,16381] ++ hL182
+def y468 := [33548287,29321471,23594621,20575487,20414741,17137663,14515583,12482321,10123457,10046207,5774591,5143871,2125471,1723807,1443647,1209631,962431,907223,797051,786431,780287,524287,393143,372871,240607,210943,195071,156971,149503,90227,79103,74167,66943,50207,48767,39551,28031,26161,18541] ++ hL261
 set_option maxHeartbeats 0 in
 theorem c468 : windowCertificate [] x468 y468 33554161 = true := by
   decide +kernel
@@ -8902,8 +9231,8 @@ theorem d468 (C : Ctx P m) : St P x468 y468 33554161 → False := by
   apply ofCertificate C c468 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x469 : List ℕ := [131071,16381] ++ hL182
-def y469 : List ℕ := [2125471,1723807,1443647,1209631,962431,907223,797051,786431,780287,524287,393143,372871,240607,210943,195071,156971,149503,90227,79103,74167,66943,50207,48767,39551,28031,26161,18541] ++ hL261
+def x469 := [131071,16381] ++ hL182
+def y469 := [2125471,1723807,1443647,1209631,962431,907223,797051,786431,780287,524287,393143,372871,240607,210943,195071,156971,149503,90227,79103,74167,66943,50207,48767,39551,28031,26161,18541] ++ hL261
 set_option maxHeartbeats 0 in
 theorem c469 : windowCertificate [(x467, y467, 33548287), (x468, y468, 33554161)] x469 y469 4194241 = true := by
   decide +kernel
@@ -8915,8 +9244,8 @@ theorem d469 (C : Ctx P m) : St P x469 y469 4194241 → False := by
   · exact d467 C
   · exact d468 C
 
-def x470 : List ℕ := [16381] ++ hL182
-def y470 : List ℕ := [195071,156971,149503,131071,90227,79103,74167,66943,50207,48767,39551,28031,26161,18541] ++ hL261
+def x470 := [16381] ++ hL182
+def y470 := [195071,156971,149503,131071,90227,79103,74167,66943,50207,48767,39551,28031,26161,18541] ++ hL261
 set_option maxHeartbeats 0 in
 theorem c470 : windowCertificate [] x470 y470 131041 = true := by
   decide +kernel
@@ -8924,8 +9253,8 @@ theorem d470 (C : Ctx P m) : St P x470 y470 131041 → False := by
   apply ofCertificate C c470 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x471 : List ℕ := [210943,131071,18541] ++ hL182
-def y471 : List ℕ := [262111,196583,79103,66943,50207,39551] ++ hL270
+def x471 := [210943,131071,18541] ++ hL182
+def y471 := [262111,196583,79103,66943,50207,39551] ++ hL270
 set_option maxHeartbeats 0 in
 theorem c471 : windowCertificate [] x471 y471 421885 = true := by
   decide +kernel
@@ -8933,8 +9262,8 @@ theorem d471 (C : Ctx P m) : St P x471 y471 421885 → False := by
   apply ofCertificate C c471 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x472 : List ℕ := [524287,262111,131071,18541] ++ hL182
-def y472 : List ℕ := [1048573,907223,786431,524221,210943,196583,79103,66943,50207,39551] ++ hL270
+def x472 := [524287,262111,131071,18541] ++ hL182
+def y472 := [1048573,907223,786431,524221,210943,196583,79103,66943,50207,39551] ++ hL270
 set_option maxHeartbeats 0 in
 theorem c472 : windowCertificate [] x472 y472 1048573 = true := by
   decide +kernel
@@ -8942,8 +9271,8 @@ theorem d472 (C : Ctx P m) : St P x472 y472 1048573 → False := by
   apply ofCertificate C c472 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x473 : List ℕ := [262111,131071,18541] ++ hL182
-def y473 : List ℕ := [210943,196583,79103,66943,50207,39551] ++ hL270
+def x473 := [262111,131071,18541] ++ hL182
+def y473 := [210943,196583,79103,66943,50207,39551] ++ hL270
 set_option maxHeartbeats 0 in
 theorem c473 : windowCertificate [(x472, y472, 1048573)] x473 y473 524221 = true := by
   decide +kernel
@@ -8954,8 +9283,8 @@ theorem d473 (C : Ctx P m) : St P x473 y473 524221 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d472 C
 
-def x474 : List ℕ := [18541] ++ hL182
-def y474 : List ℕ := [79103,66943,50207,39551] ++ hL270
+def x474 := [18541] ++ hL182
+def y474 := [79103,66943,50207,39551] ++ hL270
 set_option maxHeartbeats 0 in
 theorem c474 : windowCertificate [(x471, y471, 421885), (x473, y473, 524221)] x474 y474 74161 = true := by
   decide +kernel
@@ -8967,8 +9296,8 @@ theorem d474 (C : Ctx P m) : St P x474 y474 74161 → False := by
   · exact d471 C
   · exact d473 C
 
-def x475 : List ℕ := [1048447,524287,131071,52321,26161] ++ hL182
-def y475 : List ℕ := [1048573,786431,262111,196583,149503,66943,50207,28031,18541] ++ hL270
+def x475 := [1048447,524287,131071,52321,26161] ++ hL182
+def y475 := [1048573,786431,262111,196583,149503,66943,50207,28031,18541] ++ hL270
 set_option maxHeartbeats 0 in
 theorem c475 : windowCertificate [] x475 y475 1048447 = true := by
   decide +kernel
@@ -8976,8 +9305,8 @@ theorem d475 (C : Ctx P m) : St P x475 y475 1048447 → False := by
   apply ofCertificate C c475 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x476 : List ℕ := [131071,52321,26161] ++ hL182
-def y476 : List ℕ := [262111,196583,149503,66943,50207,28031,18541] ++ hL270
+def x476 := [131071,52321,26161] ++ hL182
+def y476 := [262111,196583,149503,66943,50207,28031,18541] ++ hL270
 set_option maxHeartbeats 0 in
 theorem c476 : windowCertificate [(x475, y475, 1048447)] x476 y476 524281 = true := by
   decide +kernel
@@ -8988,8 +9317,8 @@ theorem d476 (C : Ctx P m) : St P x476 y476 524281 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d475 C
 
-def x477 : List ℕ := [52321,26161] ++ hL182
-def y477 : List ℕ := [66943,50207,28031,18541] ++ hL270
+def x477 := [52321,26161] ++ hL182
+def y477 := [66943,50207,28031,18541] ++ hL270
 set_option maxHeartbeats 0 in
 theorem c477 : windowCertificate [(x476, y476, 524281)] x477 y477 104641 = true := by
   decide +kernel
@@ -9000,8 +9329,8 @@ theorem d477 (C : Ctx P m) : St P x477 y477 104641 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d476 C
 
-def x478 : List ℕ := [26161] ++ hL182
-def y478 : List ℕ := [52321,50207,28031,18541] ++ hL270
+def x478 := [26161] ++ hL182
+def y478 := [52321,50207,28031,18541] ++ hL270
 set_option maxHeartbeats 0 in
 theorem c478 : windowCertificate [] x478 y478 52321 = true := by
   decide +kernel
@@ -9009,8 +9338,8 @@ theorem d478 (C : Ctx P m) : St P x478 y478 52321 → False := by
   apply ofCertificate C c478 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x479 : List ℕ := hL182
-def y479 : List ℕ := hL270
+def x479 := hL182
+def y479 := hL270
 set_option maxHeartbeats 0 in
 theorem c479 : windowCertificate [(x474, y474, 74161), (x477, y477, 104641), (x478, y478, 52321)] x479 y479 16381 = true := by
   decide +kernel
@@ -9023,8 +9352,8 @@ theorem d479 (C : Ctx P m) : St P x479 y479 16381 → False := by
   · exact d477 C
   · exact d478 C
 
-def x480 : List ℕ := hL138
-def y480 : List ℕ := [9887,9343,8807,8191] ++ hL181
+def x480 := hL138
+def y480 := [9887,9343,8807,8191] ++ hL181
 set_option maxHeartbeats 0 in
 theorem c480 : windowCertificate [] x480 y480 8353 = true := by
   decide +kernel
@@ -9032,8 +9361,8 @@ theorem d480 (C : Ctx P m) : St P x480 y480 8353 → False := by
   apply ofCertificate C c480 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x481 : List ℕ := hL138
-def y481 : List ℕ := hL181
+def x481 := hL138
+def y481 := hL181
 set_option maxHeartbeats 0 in
 theorem c481 : windowCertificate [(x469, y469, 4194241), (x470, y470, 131041), (x479, y479, 16381), (x480, y480, 8353)] x481 y481 4177 = true := by
   decide +kernel
@@ -9047,8 +9376,8 @@ theorem d481 (C : Ctx P m) : St P x481 y481 4177 → False := by
   · exact d479 C
   · exact d480 C
 
-def x482 : List ℕ := hL74
-def y482 : List ℕ := [131,71,47,43,17,3]
+def x482 := hL74
+def y482 := [131,71,47,43,17,3]
 set_option maxHeartbeats 0 in
 theorem c482 : windowCertificate [] x482 y482 127 = true := by
   decide +kernel
@@ -9056,8 +9385,8 @@ theorem d482 (C : Ctx P m) : St P x482 y482 127 → False := by
   apply ofCertificate C c482 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x483 : List ℕ := hL43
-def y483 : List ℕ := [71,47,43,17,3]
+def x483 := hL43
+def y483 := [71,47,43,17,3]
 set_option maxHeartbeats 0 in
 theorem c483 : windowCertificate [(x481, y481, 4177), (x482, y482, 127)] x483 y483 73 = true := by
   decide +kernel
@@ -9069,8 +9398,8 @@ theorem d483 (C : Ctx P m) : St P x483 y483 73 → False := by
   · exact d481 C
   · exact d482 C
 
-def x484 : List ℕ := hL27
-def y484 : List ℕ := [73,71,47,43,17,3]
+def x484 := hL27
+def y484 := [73,71,47,43,17,3]
 set_option maxHeartbeats 0 in
 theorem c484 : windowCertificate [] x484 y484 73 = true := by
   decide +kernel
@@ -9078,8 +9407,8 @@ theorem d484 (C : Ctx P m) : St P x484 y484 73 → False := by
   apply ofCertificate C c484 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x485 : List ℕ := [1471] ++ hL114
-def y485 : List ℕ := [13183,9887,9011,8191,7247,6143,6007,5503,4943,4831,4127,3623,2063,1811,1523] ++ hL171
+def x485 := [1471] ++ hL114
+def y485 := [13183,9887,9011,8191,7247,6143,6007,5503,4943,4831,4127,3623,2063,1811,1523] ++ hL171
 set_option maxHeartbeats 0 in
 theorem c485 : windowCertificate [] x485 y485 23521 = true := by
   decide +kernel
@@ -9087,8 +9416,8 @@ theorem d485 (C : Ctx P m) : St P x485 y485 23521 → False := by
   apply ofCertificate C c485 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x486 : List ℕ := [1048447,524287,131071,26161,8191,6007] ++ hL179
-def y486 : List ℕ := [1777807,1518827,1153343,1048573,786431,576671,565247,313931,262111,196583,154591,144167,141311,132071,94207,52321,35327,16381,13183,9887,9661,8831,6143] ++ hL281
+def x486 := [1048447,524287,131071,26161,8191,6007] ++ hL179
+def y486 := [1777807,1518827,1153343,1048573,786431,576671,565247,313931,262111,196583,154591,144167,141311,132071,94207,52321,35327,16381,13183,9887,9661,8831,6143] ++ hL281
 set_option maxHeartbeats 0 in
 theorem c486 : windowCertificate [] x486 y486 1048447 = true := by
   decide +kernel
@@ -9096,8 +9425,8 @@ theorem d486 (C : Ctx P m) : St P x486 y486 1048447 → False := by
   apply ofCertificate C c486 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x487 : List ℕ := [524287,131071,26161,8191,6007] ++ hL179
-def y487 : List ℕ := [786431,576671,565247,313931,262111,196583,154591,144167,141311,132071,94207,52321,35327,16381,13183,9887,9661,8831,6143] ++ hL281
+def x487 := [524287,131071,26161,8191,6007] ++ hL179
+def y487 := [786431,576671,565247,313931,262111,196583,154591,144167,141311,132071,94207,52321,35327,16381,13183,9887,9661,8831,6143] ++ hL281
 set_option maxHeartbeats 0 in
 theorem c487 : windowCertificate [(x486, y486, 1048447)] x487 y487 524287 = true := by
   decide +kernel
@@ -9108,8 +9437,8 @@ theorem d487 (C : Ctx P m) : St P x487 y487 524287 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d486 C
 
-def x488 : List ℕ := [524287,154591,26161,8191,6007] ++ hL179
-def y488 : List ℕ := [786431,576671,565247,313931,262111,196583,144167,141311,132071,131071,94207,52321,35327,16381,13183,9887,9661,8831,6143] ++ hL281
+def x488 := [524287,154591,26161,8191,6007] ++ hL179
+def y488 := [786431,576671,565247,313931,262111,196583,144167,141311,132071,131071,94207,52321,35327,16381,13183,9887,9661,8831,6143] ++ hL281
 set_option maxHeartbeats 0 in
 theorem c488 : windowCertificate [] x488 y488 524287 = true := by
   decide +kernel
@@ -9117,8 +9446,8 @@ theorem d488 (C : Ctx P m) : St P x488 y488 524287 → False := by
   apply ofCertificate C c488 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x489 : List ℕ := [26161,8191,6007] ++ hL179
-def y489 : List ℕ := [52321,35327,16381,13183,9887,9661,8831,6143] ++ hL281
+def x489 := [26161,8191,6007] ++ hL179
+def y489 := [52321,35327,16381,13183,9887,9661,8831,6143] ++ hL281
 set_option maxHeartbeats 0 in
 theorem c489 : windowCertificate [(x487, y487, 524287), (x488, y488, 524287)] x489 y489 52321 = true := by
   decide +kernel
@@ -9130,8 +9459,8 @@ theorem d489 (C : Ctx P m) : St P x489 y489 52321 → False := by
   · exact d487 C
   · exact d488 C
 
-def x490 : List ℕ := [94207,8191,6007] ++ hL179
-def y490 : List ℕ := [79103,48767,39551,35327,35051,26161,16381,13183,9887,9661,8831,6143] ++ hL281
+def x490 := [94207,8191,6007] ++ hL179
+def y490 := [79103,48767,39551,35327,35051,26161,16381,13183,9887,9661,8831,6143] ++ hL281
 set_option maxHeartbeats 0 in
 theorem c490 : windowCertificate [] x490 y490 94207 = true := by
   decide +kernel
@@ -9139,8 +9468,8 @@ theorem d490 (C : Ctx P m) : St P x490 y490 94207 → False := by
   apply ofCertificate C c490 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x491 : List ℕ := [524287,131071,52321,26161,9661,6007] ++ hL179
-def y491 : List ℕ := [1518827,1153343,1048573,786431,576671,565247,144167,141311,132071,115931,94207,35327,13183,9887,8831,8191,6143] ++ hL281
+def x491 := [524287,131071,52321,26161,9661,6007] ++ hL179
+def y491 := [1518827,1153343,1048573,786431,576671,565247,144167,141311,132071,115931,94207,35327,13183,9887,8831,8191,6143] ++ hL281
 set_option maxHeartbeats 0 in
 theorem c491 : windowCertificate [] x491 y491 1048573 = true := by
   decide +kernel
@@ -9148,8 +9477,8 @@ theorem d491 (C : Ctx P m) : St P x491 y491 1048573 → False := by
   apply ofCertificate C c491 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x492 : List ℕ := [9661,6007] ++ hL179
-def y492 : List ℕ := [13183,9887,8831,8191,6143] ++ hL281
+def x492 := [9661,6007] ++ hL179
+def y492 := [13183,9887,8831,8191,6143] ++ hL281
 set_option maxHeartbeats 0 in
 theorem c492 : windowCertificate [(x491, y491, 1048573)] x492 y492 19321 = true := by
   decide +kernel
@@ -9160,8 +9489,8 @@ theorem d492 (C : Ctx P m) : St P x492 y492 19321 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d491 C
 
-def x493 : List ℕ := [13183,9661,8191] ++ hL179
-def y493 : List ℕ := [48767,35327,35051,16381,9887,9011,8831,6143,6007] ++ hL281
+def x493 := [13183,9661,8191] ++ hL179
+def y493 := [48767,35327,35051,16381,9887,9011,8831,6143,6007] ++ hL281
 set_option maxHeartbeats 0 in
 theorem c493 : windowCertificate [] x493 y493 52729 = true := by
   decide +kernel
@@ -9169,8 +9498,8 @@ theorem d493 (C : Ctx P m) : St P x493 y493 52729 → False := by
   apply ofCertificate C c493 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x494 : List ℕ := [9661,8191] ++ hL179
-def y494 : List ℕ := [13183,9887,9011,8831,6143,6007] ++ hL281
+def x494 := [9661,8191] ++ hL179
+def y494 := [13183,9887,9011,8831,6143,6007] ++ hL281
 set_option maxHeartbeats 0 in
 theorem c494 : windowCertificate [] x494 y494 9661 = true := by
   decide +kernel
@@ -9178,8 +9507,8 @@ theorem d494 (C : Ctx P m) : St P x494 y494 9661 → False := by
   apply ofCertificate C c494 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x495 : List ℕ := hL179
-def y495 : List ℕ := hL281
+def x495 := hL179
+def y495 := hL281
 set_option maxHeartbeats 0 in
 theorem c495 : windowCertificate [(x489, y489, 52321), (x490, y490, 94207), (x492, y492, 19321), (x493, y493, 52729), (x494, y494, 9661)] x495 y495 5503 = true := by
   decide +kernel
@@ -9194,8 +9523,8 @@ theorem d495 (C : Ctx P m) : St P x495 y495 5503 → False := by
   · exact d493 C
   · exact d494 C
 
-def x496 : List ℕ := [26161,15823,9661,8191,6007] ++ hL152
-def y496 : List ℕ := [16381,13183,11867,9887,8831,6143,5503] ++ hL281
+def x496 := [26161,15823,9661,8191,6007] ++ hL152
+def y496 := [16381,13183,11867,9887,8831,6143,5503] ++ hL281
 set_option maxHeartbeats 0 in
 theorem c496 : windowCertificate [] x496 y496 52321 = true := by
   decide +kernel
@@ -9203,8 +9532,8 @@ theorem d496 (C : Ctx P m) : St P x496 y496 52321 → False := by
   apply ofCertificate C c496 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x497 : List ℕ := [9661,8191,6007] ++ hL152
-def y497 : List ℕ := [15823,13183,11867,9887,8831,6143,5503] ++ hL281
+def x497 := [9661,8191,6007] ++ hL152
+def y497 := [15823,13183,11867,9887,8831,6143,5503] ++ hL281
 set_option maxHeartbeats 0 in
 theorem c497 : windowCertificate [] x497 y497 9661 = true := by
   decide +kernel
@@ -9212,8 +9541,8 @@ theorem d497 (C : Ctx P m) : St P x497 y497 9661 → False := by
   apply ofCertificate C c497 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x498 : List ℕ := [8191,6007] ++ hL152
-def y498 : List ℕ := [11867,9887,9661,8831,6143,5503] ++ hL281
+def x498 := [8191,6007] ++ hL152
+def y498 := [11867,9887,9661,8831,6143,5503] ++ hL281
 set_option maxHeartbeats 0 in
 theorem c498 : windowCertificate [] x498 y498 8191 = true := by
   decide +kernel
@@ -9221,8 +9550,8 @@ theorem d498 (C : Ctx P m) : St P x498 y498 8191 → False := by
   apply ofCertificate C c498 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x499 : List ℕ := [6007] ++ hL152
-def y499 : List ℕ := [6143,5503] ++ hL281
+def x499 := [6007] ++ hL152
+def y499 := [6143,5503] ++ hL281
 set_option maxHeartbeats 0 in
 theorem c499 : windowCertificate [(x496, y496, 52321), (x497, y497, 9661), (x498, y498, 8191)] x499 y499 6007 = true := by
   decide +kernel
@@ -9235,8 +9564,8 @@ theorem d499 (C : Ctx P m) : St P x499 y499 6007 → False := by
   · exact d497 C
   · exact d498 C
 
-def x500 : List ℕ := hL114
-def y500 : List ℕ := hL274
+def x500 := hL114
+def y500 := hL274
 set_option maxHeartbeats 0 in
 theorem c500 : windowCertificate [(x495, y495, 5503), (x499, y499, 6007)] x500 y500 3001 = true := by
   decide +kernel
@@ -9248,8 +9577,8 @@ theorem d500 (C : Ctx P m) : St P x500 y500 3001 → False := by
   · exact d495 C
   · exact d499 C
 
-def x501 : List ℕ := [262111,28387,8191,1471] ++ hL119
-def y501 : List ℕ := [524221,424667,340643,316031,283111,262127,196583,195071,131071,131063,70607,66047,56773,48767,39503,33023,24251,19751,18047,16381,7247,6143,5503,4937,4831,4127,3623,2063,1811,1523] ++ hL170
+def x501 := [262111,28387,8191,1471] ++ hL119
+def y501 := [524221,424667,340643,316031,283111,262127,196583,195071,131071,131063,70607,66047,56773,48767,39503,33023,24251,19751,18047,16381,7247,6143,5503,4937,4831,4127,3623,2063,1811,1523] ++ hL170
 set_option maxHeartbeats 0 in
 theorem c501 : windowCertificate [] x501 y501 524221 = true := by
   decide +kernel
@@ -9257,8 +9586,8 @@ theorem d501 (C : Ctx P m) : St P x501 y501 524221 → False := by
   apply ofCertificate C c501 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x502 : List ℕ := [524287,28387,8191,1471] ++ hL119
-def y502 : List ℕ := [528383,424667,340643,316031,283111,262127,262111,196583,195071,131071,131063,70607,66047,56773,48767,39503,33023,24251,19751,18047,16381,7247,6143,5503,4937,4831,4127,3623,2063,1811,1523] ++ hL170
+def x502 := [524287,28387,8191,1471] ++ hL119
+def y502 := [528383,424667,340643,316031,283111,262127,262111,196583,195071,131071,131063,70607,66047,56773,48767,39503,33023,24251,19751,18047,16381,7247,6143,5503,4937,4831,4127,3623,2063,1811,1523] ++ hL170
 set_option maxHeartbeats 0 in
 theorem c502 : windowCertificate [] x502 y502 524287 = true := by
   decide +kernel
@@ -9266,8 +9595,8 @@ theorem d502 (C : Ctx P m) : St P x502 y502 524287 → False := by
   apply ofCertificate C c502 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x503 : List ℕ := [8191,1471] ++ hL119
-def y503 : List ℕ := [131063,115061,97007,70607,66047,48767,39503,33023,28387,24251,19751,18047,16381,7247,6143,5503,4937,4831,4127,3623,2063,1811,1523] ++ hL170
+def x503 := [8191,1471] ++ hL119
+def y503 := [131063,115061,97007,70607,66047,48767,39503,33023,28387,24251,19751,18047,16381,7247,6143,5503,4937,4831,4127,3623,2063,1811,1523] ++ hL170
 set_option maxHeartbeats 0 in
 theorem c503 : windowCertificate [] x503 y503 131041 = true := by
   decide +kernel
@@ -9275,8 +9604,8 @@ theorem d503 (C : Ctx P m) : St P x503 y503 131041 → False := by
   apply ofCertificate C c503 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x504 : List ℕ := [154591,131071,69151,8191,4831,2161] ++ hL119
-def y504 : List ℕ := [196583,195071,131063,66047,48767,39503,33023,25931,19751,16381,9661,6143,5503,4937,4127,3623,2063,1811,1523,1471] ++ hL170
+def x504 := [154591,131071,69151,8191,4831,2161] ++ hL119
+def y504 := [196583,195071,131063,66047,48767,39503,33023,25931,19751,16381,9661,6143,5503,4937,4127,3623,2063,1811,1523,1471] ++ hL170
 set_option maxHeartbeats 0 in
 theorem c504 : windowCertificate [] x504 y504 154591 = true := by
   decide +kernel
@@ -9284,8 +9613,8 @@ theorem d504 (C : Ctx P m) : St P x504 y504 154591 → False := by
   apply ofCertificate C c504 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x505 : List ℕ := [69151,8191,4831,2161] ++ hL119
-def y505 : List ℕ := [131063,66047,48767,39503,33023,25931,19751,16381,9661,6143,5503,4937,4127,3623,2063,1811,1523,1471] ++ hL170
+def x505 := [69151,8191,4831,2161] ++ hL119
+def y505 := [131063,66047,48767,39503,33023,25931,19751,16381,9661,6143,5503,4937,4127,3623,2063,1811,1523,1471] ++ hL170
 set_option maxHeartbeats 0 in
 theorem c505 : windowCertificate [(x504, y504, 154591)] x505 y505 69151 = true := by
   decide +kernel
@@ -9296,8 +9625,8 @@ theorem d505 (C : Ctx P m) : St P x505 y505 69151 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d504 C
 
-def x506 : List ℕ := [16381,8191,5503,2161] ++ hL119
-def y506 : List ℕ := [115061,69151,48767,39503,25931,19751,7247,6143,4937,4831,4127,3623,2063,1811,1523,1471] ++ hL170
+def x506 := [16381,8191,5503,2161] ++ hL119
+def y506 := [115061,69151,48767,39503,25931,19751,7247,6143,4937,4831,4127,3623,2063,1811,1523,1471] ++ hL170
 set_option maxHeartbeats 0 in
 theorem c506 : windowCertificate [] x506 y506 131041 = true := by
   decide +kernel
@@ -9305,8 +9634,8 @@ theorem d506 (C : Ctx P m) : St P x506 y506 131041 → False := by
   apply ofCertificate C c506 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x507 : List ℕ := [2161] ++ hL119
-def y507 : List ℕ := [4127,3623,2063,1811,1523,1471] ++ hL170
+def x507 := [2161] ++ hL119
+def y507 := [4127,3623,2063,1811,1523,1471] ++ hL170
 set_option maxHeartbeats 0 in
 theorem c507 : windowCertificate [(x505, y505, 69151), (x506, y506, 131041)] x507 y507 4321 = true := by
   decide +kernel
@@ -9318,8 +9647,8 @@ theorem d507 (C : Ctx P m) : St P x507 y507 4321 → False := by
   · exact d505 C
   · exact d506 C
 
-def x508 : List ℕ := [4831] ++ hL119
-def y508 : List ℕ := [4937,4127,3623,2207,2161,2063,1811,1523,1471] ++ hL170
+def x508 := [4831] ++ hL119
+def y508 := [4937,4127,3623,2207,2161,2063,1811,1523,1471] ++ hL170
 set_option maxHeartbeats 0 in
 theorem c508 : windowCertificate [] x508 y508 4831 = true := by
   decide +kernel
@@ -9327,8 +9656,8 @@ theorem d508 (C : Ctx P m) : St P x508 y508 4831 → False := by
   apply ofCertificate C c508 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x509 : List ℕ := hL119
-def y509 : List ℕ := hL170
+def x509 := hL119
+def y509 := hL170
 set_option maxHeartbeats 0 in
 theorem c509 : windowCertificate [(x501, y501, 524221), (x502, y502, 524287), (x503, y503, 131041), (x507, y507, 4321), (x508, y508, 4831)] x509 y509 823 = true := by
   decide +kernel
@@ -9343,8 +9672,8 @@ theorem d509 (C : Ctx P m) : St P x509 y509 823 → False := by
   · exact d507 C
   · exact d508 C
 
-def x510 : List ℕ := [190753,155383,131071,19423,8191,5503,823,751,733,607,367] ++ hL73
-def y510 : List ℕ := [196583,132071,116537,48767,39503,19751,16381,9011,7283,6143,6007,4937,4397,4127,2063,1523,1213,1031,761,617,563,383,281,257,227,191,151,137,113,37,17,3]
+def x510 := [190753,155383,131071,19423,8191,5503,823,751,733,607,367] ++ hL73
+def y510 := [196583,132071,116537,48767,39503,19751,16381,9011,7283,6143,6007,4937,4397,4127,2063,1523,1213,1031,761,617,563,383,281,257,227,191,151,137,113,37,17,3]
 set_option maxHeartbeats 0 in
 theorem c510 : windowCertificate [] x510 y510 190753 = true := by
   decide +kernel
@@ -9352,8 +9681,8 @@ theorem d510 (C : Ctx P m) : St P x510 y510 190753 → False := by
   apply ofCertificate C c510 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x511 : List ℕ := [262111,155383,131071,19423,8191,5503,823,751,733,607,367] ++ hL73
-def y511 : List ℕ := [316031,288383,196583,195071,190753,132071,116537,48767,39503,19751,16381,9011,7283,6143,6007,4937,4397,4127,2063,1523,1213,1031,761,617,563,383,281,257,227,191,151,137,113,37,17,3]
+def x511 := [262111,155383,131071,19423,8191,5503,823,751,733,607,367] ++ hL73
+def y511 := [316031,288383,196583,195071,190753,132071,116537,48767,39503,19751,16381,9011,7283,6143,6007,4937,4397,4127,2063,1523,1213,1031,761,617,563,383,281,257,227,191,151,137,113,37,17,3]
 set_option maxHeartbeats 0 in
 theorem c511 : windowCertificate [] x511 y511 524221 = true := by
   decide +kernel
@@ -9361,8 +9690,8 @@ theorem d511 (C : Ctx P m) : St P x511 y511 524221 → False := by
   apply ofCertificate C c511 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x512 : List ℕ := [19423,8191,5503,823,751,733,607,367] ++ hL73
-def y512 : List ℕ := [116537,48767,39503,19751,16381,9011,7283,6143,6007,4937,4397,4127,2063,1523,1213,1031,761,617,563,383,281,257,227,191,151,137,113,37,17,3]
+def x512 := [19423,8191,5503,823,751,733,607,367] ++ hL73
+def y512 := [116537,48767,39503,19751,16381,9011,7283,6143,6007,4937,4397,4127,2063,1523,1213,1031,761,617,563,383,281,257,227,191,151,137,113,37,17,3]
 set_option maxHeartbeats 0 in
 theorem c512 : windowCertificate [(x510, y510, 190753), (x511, y511, 524221)] x512 y512 77689 = true := by
   decide +kernel
@@ -9374,8 +9703,8 @@ theorem d512 (C : Ctx P m) : St P x512 y512 77689 → False := by
   · exact d510 C
   · exact d511 C
 
-def x513 : List ℕ := [5503,823,751,733,607,367] ++ hL73
-def y513 : List ℕ := [4937,4397,4127,2063,1523,1213,1031,761,617,563,383,281,257,227,191,151,137,113,37,17,3]
+def x513 := [5503,823,751,733,607,367] ++ hL73
+def y513 := [4937,4397,4127,2063,1523,1213,1031,761,617,563,383,281,257,227,191,151,137,113,37,17,3]
 set_option maxHeartbeats 0 in
 theorem c513 : windowCertificate [(x512, y512, 77689)] x513 y513 5503 = true := by
   decide +kernel
@@ -9386,8 +9715,8 @@ theorem d513 (C : Ctx P m) : St P x513 y513 5503 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d512 C
 
-def x514 : List ℕ := [131071,19423,8191,6007,823,751,733,607,367] ++ hL73
-def y514 : List ℕ := [144167,131063,116537,66047,48767,39503,33023,19751,16381,7283,6143,5503,4937,4397,4127,2063,1523,1213,1031,761,617,563,383,281,257,227,191,151,137,113,37,17,3]
+def x514 := [131071,19423,8191,6007,823,751,733,607,367] ++ hL73
+def y514 := [144167,131063,116537,66047,48767,39503,33023,19751,16381,7283,6143,5503,4937,4397,4127,2063,1523,1213,1031,761,617,563,383,281,257,227,191,151,137,113,37,17,3]
 set_option maxHeartbeats 0 in
 theorem c514 : windowCertificate [] x514 y514 131071 = true := by
   decide +kernel
@@ -9395,8 +9724,8 @@ theorem d514 (C : Ctx P m) : St P x514 y514 131071 → False := by
   apply ofCertificate C c514 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x515 : List ℕ := [8191,6007,823,751,733,607,367] ++ hL73
-def y515 : List ℕ := [7283,6143,5503,4937,4397,4127,2063,1523,1213,1031,761,617,563,383,281,257,227,191,151,137,113,37,17,3]
+def x515 := [8191,6007,823,751,733,607,367] ++ hL73
+def y515 := [7283,6143,5503,4937,4397,4127,2063,1523,1213,1031,761,617,563,383,281,257,227,191,151,137,113,37,17,3]
 set_option maxHeartbeats 0 in
 theorem c515 : windowCertificate [(x514, y514, 131071)] x515 y515 16381 = true := by
   decide +kernel
@@ -9407,8 +9736,8 @@ theorem d515 (C : Ctx P m) : St P x515 y515 16381 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d514 C
 
-def x516 : List ℕ := [607,367] ++ hL73
-def y516 : List ℕ := [617,563,383,281,257,227,191,151,137,113,37,17,3]
+def x516 := [607,367] ++ hL73
+def y516 := [617,563,383,281,257,227,191,151,137,113,37,17,3]
 set_option maxHeartbeats 0 in
 theorem c516 : windowCertificate [(x513, y513, 5503), (x515, y515, 16381)] x516 y516 607 = true := by
   decide +kernel
@@ -9420,8 +9749,8 @@ theorem d516 (C : Ctx P m) : St P x516 y516 607 → False := by
   · exact d513 C
   · exact d515 C
 
-def x517 : List ℕ := hL73
-def y517 : List ℕ := [137,113,37,17,3]
+def x517 := hL73
+def y517 := [137,113,37,17,3]
 set_option maxHeartbeats 0 in
 theorem c517 : windowCertificate [(x485, y485, 23521), (x500, y500, 3001), (x509, y509, 823), (x516, y516, 607)] x517 y517 127 = true := by
   decide +kernel
@@ -9435,8 +9764,8 @@ theorem d517 (C : Ctx P m) : St P x517 y517 127 → False := by
   · exact d509 C
   · exact d516 C
 
-def x518 : List ℕ := hL40
-def y518 : List ℕ := [37,17,3]
+def x518 := hL40
+def y518 := [37,17,3]
 set_option maxHeartbeats 0 in
 theorem c518 : windowCertificate [(x517, y517, 127)] x518 y518 93 = true := by
   decide +kernel
@@ -9447,8 +9776,8 @@ theorem d518 (C : Ctx P m) : St P x518 y518 93 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d517 C
 
-def x519 : List ℕ := [103] ++ hL29
-def y519 : List ℕ := [113,71,47,37,17,3]
+def x519 := [103] ++ hL29
+def y519 := [113,71,47,37,17,3]
 set_option maxHeartbeats 0 in
 theorem c519 : windowCertificate [] x519 y519 103 = true := by
   decide +kernel
@@ -9456,8 +9785,8 @@ theorem d519 (C : Ctx P m) : St P x519 y519 103 → False := by
   apply ofCertificate C c519 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x520 : List ℕ := hL18
-def y520 : List ℕ := [37,17,3]
+def x520 := hL18
+def y520 := [37,17,3]
 set_option maxHeartbeats 0 in
 theorem c520 : windowCertificate [(x518, y518, 93), (x519, y519, 103)] x520 y520 23 = true := by
   decide +kernel
@@ -9469,8 +9798,8 @@ theorem d520 (C : Ctx P m) : St P x520 y520 23 → False := by
   · exact d518 C
   · exact d519 C
 
-def x521 : List ℕ := [47,43,37] ++ hL9
-def y521 : List ℕ := [71,23,17,3]
+def x521 := [47,43,37] ++ hL9
+def y521 := [71,23,17,3]
 set_option maxHeartbeats 0 in
 theorem c521 : windowCertificate [] x521 y521 47 = true := by
   decide +kernel
@@ -9478,8 +9807,8 @@ theorem d521 (C : Ctx P m) : St P x521 y521 47 → False := by
   apply ofCertificate C c521 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x522 : List ℕ := [37] ++ hL9
-def y522 : List ℕ := [23,17,3]
+def x522 := [37] ++ hL9
+def y522 := [23,17,3]
 set_option maxHeartbeats 0 in
 theorem c522 : windowCertificate [(x521, y521, 47)] x522 y522 37 = true := by
   decide +kernel
@@ -9490,8 +9819,8 @@ theorem d522 (C : Ctx P m) : St P x522 y522 37 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d521 C
 
-def x523 : List ℕ := hL9
-def y523 : List ℕ := [37,23,17,3]
+def x523 := hL9
+def y523 := [37,23,17,3]
 set_option maxHeartbeats 0 in
 theorem c523 : windowCertificate [] x523 y523 37 = true := by
   decide +kernel
@@ -9499,8 +9828,8 @@ theorem d523 (C : Ctx P m) : St P x523 y523 37 → False := by
   apply ofCertificate C c523 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x524 : List ℕ := [23] ++ hL0
-def y524 : List ℕ := [29,19,17,3]
+def x524 := [23] ++ hL0
+def y524 := [29,19,17,3]
 set_option maxHeartbeats 0 in
 theorem c524 : windowCertificate [] x524 y524 23 = true := by
   decide +kernel
@@ -9508,8 +9837,8 @@ theorem d524 (C : Ctx P m) : St P x524 y524 23 → False := by
   apply ofCertificate C c524 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x525 : List ℕ := hL0
-def y525 : List ℕ := [3]
+def x525 := hL0
+def y525 := [3]
 set_option maxHeartbeats 0 in
 theorem c525 : windowCertificate [(x34, y34, 37), (x426, y426, 43), (x466, y466, 47), (x483, y483, 73), (x484, y484, 73), (x520, y520, 23), (x522, y522, 37), (x523, y523, 37), (x524, y524, 23)] x525 y525 13 = true := by
   decide +kernel
@@ -9528,8 +9857,8 @@ theorem d525 (C : Ctx P m) : St P x525 y525 13 → False := by
   · exact d523 C
   · exact d524 C
 
-def x526 : List ℕ := [23,19,11,7,5,61,31]
-def y526 : List ℕ := [17,13,3]
+def x526 := [23,19,11,7,5,61,31]
+def y526 := [17,13,3]
 set_option maxHeartbeats 0 in
 theorem c526 : windowCertificate [] x526 y526 23 = true := by
   decide +kernel
@@ -9537,8 +9866,8 @@ theorem d526 (C : Ctx P m) : St P x526 y526 23 → False := by
   apply ofCertificate C c526 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x527 : List ℕ := [11,7,5,61,31]
-def y527 : List ℕ := [17,13,3]
+def x527 := [11,7,5,61,31]
+def y527 := [17,13,3]
 set_option maxHeartbeats 0 in
 theorem c527 : windowCertificate [(x526, y526, 23)] x527 y527 11 = true := by
   decide +kernel
@@ -9549,8 +9878,8 @@ theorem d527 (C : Ctx P m) : St P x527 y527 11 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d526 C
 
-def x528 : List ℕ := [17,13,7,5,61,31]
-def y528 : List ℕ := [11,3]
+def x528 := [17,13,7,5,61,31]
+def y528 := [11,3]
 set_option maxHeartbeats 0 in
 theorem c528 : windowCertificate [] x528 y528 17 = true := by
   decide +kernel
@@ -9558,8 +9887,8 @@ theorem d528 (C : Ctx P m) : St P x528 y528 17 → False := by
   apply ofCertificate C c528 (by decide)
   exact fun _ _ _ h => (List.not_mem_nil h).elim
 
-def x529 : List ℕ := [7,5,61,31]
-def y529 : List ℕ := [11,3]
+def x529 := [7,5,61,31]
+def y529 := [11,3]
 set_option maxHeartbeats 0 in
 theorem c529 : windowCertificate [(x528, y528, 17)] x529 y529 13 = true := by
   decide +kernel
@@ -9570,8 +9899,8 @@ theorem d529 (C : Ctx P m) : St P x529 y529 13 → False := by
   rcases h with ⟨rfl,rfl,rfl⟩
   exact d528 C
 
-def x530 : List ℕ := [61,31]
-def y530 : List ℕ := [3]
+def x530 := [61,31]
+def y530 := [3]
 set_option maxHeartbeats 0 in
 theorem c530 : windowCertificate [(x525, y525, 13), (x527, y527, 11), (x529, y529, 13)] x530 y530 5 = true := by
   decide +kernel
@@ -9584,8 +9913,8 @@ theorem d530 (C : Ctx P m) : St P x530 y530 5 → False := by
   · exact d527 C
   · exact d529 C
 
-def x531 : List ℕ := [61,31]
-def y531 : List ℕ := [3]
+def x531 := [61,31]
+def y531 := [3]
 set_option maxHeartbeats 0 in
 theorem c531 : windowCertificate [(x530, y530, 5)] x531 y531 3 = true := by
   decide +kernel
