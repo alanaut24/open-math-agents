@@ -1,5 +1,5 @@
 name: erdos1052-diagnostic
-run-name: "Diagnostic W6 microchunks (pinned source)"
+run-name: "Diagnostic W6 divisor hints and research helpers"
 on:
   push:
     branches: ["oma/diagnostic-erdos1052"]
@@ -18,7 +18,8 @@ jobs:
       OMA_FC: /mnt/oma/fc
       LEAN_NUM_THREADS: "1"
       PROJECT_COMMIT: 1d213f09ff9703da79f5b96896fd87d1795c032d
-      PROOF_COMMIT: 40d834bf41527986778130976937947931bc02aa
+      PROOF_COMMIT: e511438e4376cccd88e7f2eb1129bba2c0fbf54f
+      HELPER_COMMIT: b687e02ce2d600afa9208fc39e5a1a1de2b6fa44
       FC_COMMIT: 9097e2f90e66d2f6244209cb1c07f7120d17ec53
       PROOF_FILE: proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H2.R1.H2.R1.H1.R1.H1.lean
     steps:
@@ -40,9 +41,14 @@ jobs:
           mkdir -p diagnostics "$(dirname "$PROOF_FILE")"
           git fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git "$PROOF_COMMIT"
           git show "FETCH_HEAD:$PROOF_FILE" > "$PROOF_FILE"
-          printf '%s  %s\n' 8981fd5a87de8c5ef2771dd5066f00b7b78c545a6d389328f5269726981112ee "$PROOF_FILE" | sha256sum --check -
+          printf '%s  %s\n' 086f43f5c4abb2053692bda9cb32b150b087ef1c7552c4c04d2aeaa50ce9da94 "$PROOF_FILE" | sha256sum --check -
           git rev-parse HEAD > diagnostics/project-commit.txt
           git rev-parse FETCH_HEAD > diagnostics/proof-commit.txt
+          mkdir -p diagnostics-src
+          git fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git "$HELPER_COMMIT"
+          git show FETCH_HEAD:diagnostics-src/Erdos1052ResearchHelpers.lean > diagnostics-src/Erdos1052ResearchHelpers.lean
+          printf '%s  %s\n' 8abf02169236b33a8672227cb00d7709533a17781d60f35f7a77b5ea8bcb2628 diagnostics-src/Erdos1052ResearchHelpers.lean | sha256sum --check -
+          git rev-parse FETCH_HEAD > diagnostics/helper-commit.txt
           sha256sum "$PROOF_FILE" tools/check.sh > diagnostics/source-sha256.txt
           python3 -I tools/lint.py "$PROOF_FILE" data/catalog.json | tee diagnostics/lint.json
           ACTUAL_PIN=$(python3 -I -c 'import json;print(json.load(open("data/catalog.json"))["meta"]["upstreamCommit"])')
@@ -100,7 +106,7 @@ jobs:
           if [ "${1:-}" = env ] && [ "${2:-}" = lean ]; then
             phase=proof
             shift 2
-            args=(env lean --profile --memory=6144 "$@")
+            args=(env lean --profile "$@")
           fi
           printf '%s PHASE %s START\n' "$(date -u +%FT%TZ)" "$phase" >&3
           /usr/bin/time -v -o "$DIAG_DIR/$phase.time" "$REAL_LAKE" "${args[@]}" 2>&1 | python3 -u -c '
@@ -115,6 +121,15 @@ jobs:
           rc=${PIPESTATUS[0]}
           printf '%s PHASE %s END exit=%s\n' "$(date -u +%FT%TZ)" "$phase" "$rc" >&3
           cat "$DIAG_DIR/$phase.time" >&3
+          if [ "$phase" = imports ] && [ "$rc" = 0 ]; then
+            cp "$DIAG_WORKSPACE/diagnostics-src/Erdos1052ResearchHelpers.lean" "$OMA_FC/OMADiagnosticHelpers.lean"
+            printf '%s PHASE helpers START\n' "$(date -u +%FT%TZ)" >&3
+            /usr/bin/time -v -o "$DIAG_DIR/helpers.time" timeout 300 "$REAL_LAKE" env lean --profile OMADiagnosticHelpers.lean 2>&1 | tee "$DIAG_DIR/helpers.log" >&3
+            helper_rc=${PIPESTATUS[0]}
+            printf '%s\n' "$helper_rc" > "$DIAG_DIR/helpers-exit.txt"
+            printf '%s PHASE helpers END exit=%s\n' "$(date -u +%FT%TZ)" "$helper_rc" >&3
+            cat "$DIAG_DIR/helpers.time" >&3
+          fi
           exit "$rc"
           WRAPPER
           chmod +x "$DIAG_BIN/lake"
@@ -123,7 +138,7 @@ jobs:
           set -uo pipefail
           cd "$DIAG_WORKSPACE"
           exec 3>&1
-          printf '%s CHECKER START; thread-pool=1; cgroup=6G; proof-Lean-cap=6144MB\n' "$(date -u +%FT%TZ)" >&3
+          printf '%s CHECKER START; thread-pool=1; cgroup=6G; proof-Lean-cap=default\n' "$(date -u +%FT%TZ)" >&3
           bash tools/check.sh "$PROOF_FILE" "$DIAG_DIR/verdict.json"
           rc=$?
           printf '%s CHECKER END exit=%s\n' "$(date -u +%FT%TZ)" "$rc" >&3
