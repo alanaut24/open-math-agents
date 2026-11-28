@@ -1417,14 +1417,21 @@ theorem v14 : a 14 = 1800237 := hval 13 (by decide)
 
 theorem v15 : a 15 = 2769954 := hval 14 (by decide)
 
-theorem recA (M : ℕ) :
-  1 * a (M + 15) + 28 * a (M + 13) + 70 * a (M + 11) + 28 * a (M + 9) + 1 * a (M + 7) =
-  8 * a (M + 14) + 56 * a (M + 12) + 56 * a (M + 10) + 8 * a (M + 8) := by
-  have hh := hid M
+set_option maxHeartbeats 4000000 in
+theorem recAbstract (f G : ℕ → ℕ) (ha : ∀ n, f (n+1) = G n)
+    (hhid : ∀ M, Lin LC G (6 + M) = Lin RC G (6 + M)) (M : ℕ) :
+  1 * f (M + 15) + 28 * f (M + 13) + 70 * f (M + 11) + 28 * f (M + 9) + 1 * f (M + 7) =
+  8 * f (M + 14) + 56 * f (M + 12) + 56 * f (M + 10) + 8 * f (M + 8) := by
+  have hh := hhid M
   simp only [LC, RC, Lin, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero] at hh
-  rw [show M + 7 = (6 + M + 0) + 1 by omega, a_eq (6 + M + 0), show M + 8 = (6 + M + 1) + 1 by omega, a_eq (6 + M + 1), show M + 9 = (6 + M + 2) + 1 by omega, a_eq (6 + M + 2), show M + 10 = (6 + M + 3) + 1 by omega, a_eq (6 + M + 3), show M + 11 = (6 + M + 4) + 1 by omega, a_eq (6 + M + 4), show M + 12 = (6 + M + 5) + 1 by omega, a_eq (6 + M + 5), show M + 13 = (6 + M + 6) + 1 by omega, a_eq (6 + M + 6), show M + 14 = (6 + M + 7) + 1 by omega, a_eq (6 + M + 7), show M + 15 = (6 + M + 8) + 1 by omega, a_eq (6 + M + 8)]
+  rw [show M + 7 = (6 + M + 0) + 1 by omega, ha (6 + M + 0), show M + 8 = (6 + M + 1) + 1 by omega, ha (6 + M + 1), show M + 9 = (6 + M + 2) + 1 by omega, ha (6 + M + 2), show M + 10 = (6 + M + 3) + 1 by omega, ha (6 + M + 3), show M + 11 = (6 + M + 4) + 1 by omega, ha (6 + M + 4), show M + 12 = (6 + M + 5) + 1 by omega, ha (6 + M + 5), show M + 13 = (6 + M + 6) + 1 by omega, ha (6 + M + 6), show M + 14 = (6 + M + 7) + 1 by omega, ha (6 + M + 7), show M + 15 = (6 + M + 8) + 1 by omega, ha (6 + M + 8)]
   simp only [Nat.add_zero] at hh ⊢
   omega
+
+theorem recA (M : ℕ) :
+  1 * a (M + 15) + 28 * a (M + 13) + 70 * a (M + 11) + 28 * a (M + 9) + 1 * a (M + 7) =
+  8 * a (M + 14) + 56 * a (M + 12) + 56 * a (M + 10) + 8 * a (M + 8) :=
+  recAbstract a (Ac 7 2 COc true [1,2]) a_eq hid M
 
 theorem recurrence (n : ℕ) (hn : 13 < n) : (a n : ℤ) = 8 * (a (n - 1) : ℤ) - 28 * (a (n - 2) : ℤ) + 56 * (a (n - 3) : ℤ) - 70 * (a (n - 4) : ℤ) + 56 * (a (n - 5) : ℤ) - 28 * (a (n - 6) : ℤ) + 8 * (a (n - 7) : ℤ) - (a (n - 8) : ℤ) := by
   by_cases hb : 15 ≤ n
