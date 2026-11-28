@@ -58,6 +58,10 @@ def PairOK (u v : Fin R → Fin m) : Prop :=
 def RN {N : ℕ} (y : Fin N → Fin R → Fin m) : Prop :=
   ∀ a b : Fin N, b.val = a.val + 1 → PairOK (y a) (y b)
 
+instance instDecRN {N : ℕ} (y : Fin N → Fin R → Fin m) : Decidable (RN y) := by
+  unfold RN PairOK
+  infer_instance
+
 /-- The line of type t through the cell (p, N) of the last column has a strict descent. -/
 def DS (t : ℕ) {N : ℕ} (y : Fin (N + 1) → Fin R → Fin m) (p : ℕ) : Prop :=
   ∃ j1 j2 : Fin (N + 1), ∃ i1 i2 : Fin R, j1 < j2 ∧ al t i1 j1 p N ∧ al t i2 j2 p N ∧
@@ -414,6 +418,7 @@ theorem okc_stS (CO : (Fin R → Fin m) → Prop) (COc : ℕ → Bool)
       constructor
       · intro h i j hij
         have hv := h i i.isLt j j.isLt hij
+        apply Fin.le_iff_val_le_val.mpr
         simpa only [dg_ccode] using hv
       · intro h i hi j hj hij
         have hv := h ⟨i,hi⟩ ⟨j,hj⟩ hij
@@ -421,7 +426,7 @@ theorem okc_stS (CO : (Fin R → Fin m) → Prop) (COc : ℕ → Bool)
         have h2 := dg_ccode c (⟨j,hj⟩ : Fin R)
         simp only [Fin.val_mk] at h1 h2
         rw [h1,h2]
-        exact hv
+        exact Fin.le_iff_val_le_val.mp hv
   · simp only [List.all_eq_true, allB_iff]
     apply forall_congr'; intro t
     apply forall_congr'; intro htU
@@ -570,7 +575,7 @@ variable {R m : ℕ} (CO : (Fin R → Fin m) → Prop) [DecidablePred CO] (COc :
   (hCO : ∀ v, COc (ccode v) = true ↔ CO v) (rn : Bool) (U : List ℕ) (hU : ∀ t ∈ U, t < 3)
 
 instance instDecP {N : ℕ} (y : Fin N → Fin R → Fin m) : Decidable (P CO rn U y) := by
-  unfold P UC RN PairOK; infer_instance
+  unfold P UC; infer_instance
 
 /-- Arrays of width N + 1 satisfying P, weighted by g of their final state. -/
 def Cnt (N : ℕ) (g : ℕ → ℕ) : ℕ :=
@@ -1069,9 +1074,9 @@ theorem closed_form (n : ℕ) (hn : 4 < n) : (a n : ℚ) = (-17 / 1) * (n : ℚ)
 theorem gf : PowerSeries.mk (fun n => (a (n + 1) : ℚ)) * (1 - X) ^ 9 = 81 + 64 * X - 1241 * X ^ 2 + 2851 * X ^ 3 - 2540 * X ^ 4 + 248 * X ^ 5 + 1398 * X ^ 6 - 1380 * X ^ 7 + 796 * X ^ 8 - 347 * X ^ 9 + 88 * X ^ 10 - 1 * X ^ 11 - 3 * X ^ 12 := by
   set F : PowerSeries ℚ := PowerSeries.mk (fun n => (a (n + 1) : ℚ)) with hF
   have hm : F * (1 - X) ^ 9 = F - C (9 : ℚ) * (X ^ 1 * F) + C (36 : ℚ) * (X ^ 2 * F) - C (84 : ℚ) * (X ^ 3 * F) + C (126 : ℚ) * (X ^ 4 * F) - C (126 : ℚ) * (X ^ 5 * F) + C (84 : ℚ) * (X ^ 6 * F) - C (36 : ℚ) * (X ^ 7 * F) + C (9 : ℚ) * (X ^ 8 * F) - (X ^ 9 * F) := by
-    (try simp only [map_ofNat]); ring
+    (try simp only [map_one, map_ofNat]); ring
   have hp : (81 + 64 * X - 1241 * X ^ 2 + 2851 * X ^ 3 - 2540 * X ^ 4 + 248 * X ^ 5 + 1398 * X ^ 6 - 1380 * X ^ 7 + 796 * X ^ 8 - 347 * X ^ 9 + 88 * X ^ 10 - 1 * X ^ 11 - 3 * X ^ 12 : PowerSeries ℚ) = C (81 : ℚ) + C (64 : ℚ) * X ^ 1 - C (1241 : ℚ) * X ^ 2 + C (2851 : ℚ) * X ^ 3 - C (2540 : ℚ) * X ^ 4 + C (248 : ℚ) * X ^ 5 + C (1398 : ℚ) * X ^ 6 - C (1380 : ℚ) * X ^ 7 + C (796 : ℚ) * X ^ 8 - C (347 : ℚ) * X ^ 9 + C (88 : ℚ) * X ^ 10 - C (1 : ℚ) * X ^ 11 - C (3 : ℚ) * X ^ 12 := by
-    (try simp only [map_ofNat]); ring
+    (try simp only [map_one, map_ofNat]); ring
   rw [hm, hp]
   apply PowerSeries.ext
   intro n
@@ -1096,3 +1101,5 @@ theorem solution :
   ⟨FourRows.closed_form, FourRows.gf, FourRows.recurrence⟩
 
 end OMA.S_oeis_a224002
+
+#print axioms OMA.S_oeis_a224002.solution
