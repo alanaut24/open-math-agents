@@ -801,7 +801,8 @@ theorem OMA.solution : OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H1_
     Nat.mem_primeFactors.mpr ⟨Nat.prime_three, h3n, hn0⟩
   obtain ⟨hP, E⟩ := kernel_balance_one h h3pf (by norm_num) hs
   rw [he, Nat.factorization_def n Nat.prime_two] at E
-  norm_num at E
+  norm_num only [show (3 : ℕ) ^ 5 = 243 by norm_num,
+    show (1 : ℕ) + 243 = 244 by norm_num] at E
   have h3not : 3 ∉ (n.primeFactors.erase 2).filter (fun r => ¬ r ∈ ({3} : Finset ℕ)) := by
     simp
   exact (Erdos1052ThreeFiveOddCancellation.excluded_branch ha
