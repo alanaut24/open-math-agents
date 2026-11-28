@@ -127,7 +127,7 @@ theorem quad (f : ℕ → ℚ) (a b u v : ℚ) (h0 : f 0 = u) (h1 : f 1 = a*u+v)
   | zero => simp [h0]
   | succ n =>
     cases n with
-    | zero => simp [h1]
+    | zero => simp [h1, h0]
     | succ n =>
       simp (disch := omega) only [if_pos, if_neg, mul_zero, add_zero, zero_add]
       simp only [Nat.succ_eq_add_one, Nat.add_sub_cancel, Nat.add_sub_cancel_right] at *
