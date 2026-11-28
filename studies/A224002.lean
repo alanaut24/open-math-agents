@@ -1041,14 +1041,21 @@ theorem v14 : a 14 = 2665051 := hval 13 (by decide)
 
 theorem v15 : a 15 = 4062821 := hval 14 (by decide)
 
-theorem recA (M : ℕ) :
-  1 * a (M + 15) + 36 * a (M + 13) + 126 * a (M + 11) + 84 * a (M + 9) + 9 * a (M + 7) =
-  9 * a (M + 14) + 84 * a (M + 12) + 126 * a (M + 10) + 36 * a (M + 8) + 1 * a (M + 6) := by
-  have hh := hid M
+set_option maxHeartbeats 4000000 in
+theorem recAbstract (f G : ℕ → ℕ) (ha : ∀ n, f (n+1) = G n)
+    (hhid : ∀ M, Lin LC G (5 + M) = Lin RC G (5 + M)) (M : ℕ) :
+  1 * f (M + 15) + 36 * f (M + 13) + 126 * f (M + 11) + 84 * f (M + 9) + 9 * f (M + 7) =
+  9 * f (M + 14) + 84 * f (M + 12) + 126 * f (M + 10) + 36 * f (M + 8) + 1 * f (M + 6) := by
+  have hh := hhid M
   simp only [LC, RC, Lin, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, add_zero] at hh
-  rw [show M + 6 = (5 + M + 0) + 1 by omega, a_eq (5 + M + 0), show M + 7 = (5 + M + 1) + 1 by omega, a_eq (5 + M + 1), show M + 8 = (5 + M + 2) + 1 by omega, a_eq (5 + M + 2), show M + 9 = (5 + M + 3) + 1 by omega, a_eq (5 + M + 3), show M + 10 = (5 + M + 4) + 1 by omega, a_eq (5 + M + 4), show M + 11 = (5 + M + 5) + 1 by omega, a_eq (5 + M + 5), show M + 12 = (5 + M + 6) + 1 by omega, a_eq (5 + M + 6), show M + 13 = (5 + M + 7) + 1 by omega, a_eq (5 + M + 7), show M + 14 = (5 + M + 8) + 1 by omega, a_eq (5 + M + 8), show M + 15 = (5 + M + 9) + 1 by omega, a_eq (5 + M + 9)]
+  rw [show M + 6 = (5 + M + 0) + 1 by omega, ha (5 + M + 0), show M + 7 = (5 + M + 1) + 1 by omega, ha (5 + M + 1), show M + 8 = (5 + M + 2) + 1 by omega, ha (5 + M + 2), show M + 9 = (5 + M + 3) + 1 by omega, ha (5 + M + 3), show M + 10 = (5 + M + 4) + 1 by omega, ha (5 + M + 4), show M + 11 = (5 + M + 5) + 1 by omega, ha (5 + M + 5), show M + 12 = (5 + M + 6) + 1 by omega, ha (5 + M + 6), show M + 13 = (5 + M + 7) + 1 by omega, ha (5 + M + 7), show M + 14 = (5 + M + 8) + 1 by omega, ha (5 + M + 8), show M + 15 = (5 + M + 9) + 1 by omega, ha (5 + M + 9)]
   simp only [Nat.add_zero] at hh ⊢
   omega
+
+theorem recA (M : ℕ) :
+  1 * a (M + 15) + 36 * a (M + 13) + 126 * a (M + 11) + 84 * a (M + 9) + 9 * a (M + 7) =
+  9 * a (M + 14) + 84 * a (M + 12) + 126 * a (M + 10) + 36 * a (M + 8) + 1 * a (M + 6) :=
+  recAbstract a (Ac 4 3 COc true [2]) a_eq hid M
 
 theorem recurrence (n : ℕ) (hn : 13 < n) : (a n : ℤ) = 9 * (a (n - 1) : ℤ) - 36 * (a (n - 2) : ℤ) + 84 * (a (n - 3) : ℤ) - 126 * (a (n - 4) : ℤ) + 126 * (a (n - 5) : ℤ) - 84 * (a (n - 6) : ℤ) + 36 * (a (n - 7) : ℤ) - 9 * (a (n - 8) : ℤ) + (a (n - 9) : ℤ) := by
   by_cases hb : 15 ≤ n
