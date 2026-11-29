@@ -1,6 +1,6 @@
 {
-  "name": "erdos1052-helpers",
-  "run-name": "Validate hybrid dyadic endpoint packing",
+  "name": "erdos1052-hash-diagnostic",
+  "run-name": "Run official checker on submitted full exponent-eleven proof",
   "on": {
     "push": {
       "branches": [
@@ -15,18 +15,18 @@
     "contents": "read"
   },
   "concurrency": {
-    "group": "erdos1052-helpers-v66",
+    "group": "erdos1052-full-e11-v69",
     "cancel-in-progress": false
   },
   "jobs": {
-    "helpers": {
+    "hash-certificate": {
       "runs-on": "ubuntu-24.04",
-      "timeout-minutes": 40,
+      "timeout-minutes": 60,
       "env": {
         "ELAN_HOME": "/mnt/oma/elan",
         "OMA_FC": "/mnt/oma/fc",
         "LEAN_NUM_THREADS": "1",
-        "HELPER_COMMIT": "213efa629690a84162ba851d3399e47f4c9ddd5f",
+        "HELPER_COMMIT": "27925e48cb99f02bf94498e9d82356d6e93964b1",
         "FC_COMMIT": "9097e2f90e66d2f6244209cb1c07f7120d17ec53"
       },
       "steps": [
@@ -42,8 +42,8 @@
           }
         },
         {
-          "name": "Read fixed research helper source",
-          "run": "set -euo pipefail\nmkdir -p diagnostics\n git fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ngit show FETCH_HEAD:diagnostics-src/Erdos1052ResearchHelpersV66.lean > diagnostics/OMADiagnosticHelpersV66.lean\nprintf '%s  %s\\n' 8a433fef5c8e1ad8feb6d9d06a6ed64e7158fc8b2e67c7cf4ebb3f8ca38ffbbc diagnostics/OMADiagnosticHelpersV66.lean | sha256sum --check -\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/helper-commit.txt\n"
+          "name": "Read exact submitted full proof",
+          "run": "set -euo pipefail\nmkdir -p proofs diagnostics\ngit fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ngit show FETCH_HEAD:proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H2.R1.H1.R1.H1.R1.H1.lean > proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H2.R1.H1.R1.H1.R1.H1.lean\nprintf '%s  %s\\n' b62df98b6777e6ec5897899121fe7d5b5ccc84281537dee3e1f9f8d79d552907 proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H2.R1.H1.R1.H1.R1.H1.lean | sha256sum --check -\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/proof-commit.txt\n"
         },
         {
           "name": "Prepare pinned formal-conjectures",
@@ -71,14 +71,14 @@
           "uses": "actions/cache/restore@v4",
           "with": {
             "path": "/mnt/oma/fc/.lake/build",
-            "key": "oma-helper-imports-v3-e7-1d213f09ff9703da79f5b96896fd87d1795c032d-9097e2f90e66d2f6244209cb1c07f7120d17ec53",
-            "restore-keys": "oma-helper-imports-v2-1d213f09ff9703da79f5b96896fd87d1795c032d-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+            "key": "oma-helper-imports-v2-1d213f09ff9703da79f5b96896fd87d1795c032d-9097e2f90e66d2f6244209cb1c07f7120d17ec53",
+            "restore-keys": "oma-helper-imports-v1-1d213f09ff9703da79f5b96896fd87d1795c032d-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
           }
         },
         {
           "name": "Build pinned canonical forest imports",
           "id": "imports",
-          "run": "set -euo pipefail\npython3 -I - <<'COPY'\nfrom pathlib import Path\nimport os,re,shutil\nroot=Path(os.environ['GITHUB_WORKSPACE']);fc=Path(os.environ['OMA_FC'])\nfor directory,prefix,library in [('reductions','R_','OMAReductions'),('statements','S_','OMAStatements')]:\n    dest=fc/library;dest.mkdir(exist_ok=True)\n    for source in (root/directory).glob('*.lean'):\n        shutil.copyfile(source,dest/(prefix+re.sub(r'[^A-Za-z0-9]','_',source.stem)+'.lean'))\n    lake=fc/'lakefile.toml';text=lake.read_text()\n    if 'name = \"'+library+'\"' not in text:\n        lake.write_text(text+'\\n[[lean_lib]]\\nname = \"'+library+'\"\\nglobs = [\"'+library+'.+\"]\\n')\nCOPY\ncd \"$OMA_FC\"\n/usr/bin/time -v timeout 1200 lake build OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H2_R1_H1_R2 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1 2>&1 | tee \"$GITHUB_WORKSPACE/diagnostics/imports.log\"\n"
+          "run": "set -euo pipefail\npython3 -I - <<'COPY'\nfrom pathlib import Path\nimport os,re,shutil\nroot=Path(os.environ['GITHUB_WORKSPACE']);fc=Path(os.environ['OMA_FC'])\nfor directory,prefix,library in [('reductions','R_','OMAReductions'),('statements','S_','OMAStatements')]:\n    dest=fc/library;dest.mkdir(exist_ok=True)\n    for source in (root/directory).glob('*.lean'):\n        shutil.copyfile(source,dest/(prefix+re.sub(r'[^A-Za-z0-9]','_',source.stem)+'.lean'))\n    lake=fc/'lakefile.toml';text=lake.read_text()\n    if 'name = \"'+library+'\"' not in text:\n        lake.write_text(text+'\\n[[lean_lib]]\\nname = \"'+library+'\"\\nglobs = [\"'+library+'.+\"]\\n')\nCOPY\ncd \"$OMA_FC\"\n/usr/bin/time -v timeout 1200 lake build OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H2_R1_H1_R2 2>&1 | tee \"$GITHUB_WORKSPACE/diagnostics/imports.log\"\n"
         },
         {
           "name": "Cache verified canonical imports for subsequent helper fixes",
@@ -86,25 +86,24 @@
           "uses": "actions/cache/save@v4",
           "with": {
             "path": "/mnt/oma/fc/.lake/build",
-            "key": "oma-helper-imports-v3-e7-1d213f09ff9703da79f5b96896fd87d1795c032d-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+            "key": "oma-helper-imports-v2-1d213f09ff9703da79f5b96896fd87d1795c032d-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
           }
         },
         {
-          "name": "Compile research helpers and print their axiom dependencies",
-          "id": "helpers",
-          "run": "set +e\nset -uo pipefail\ncp diagnostics/OMADiagnosticHelpersV66.lean \"$OMA_FC/OMADiagnosticHelpersV66.lean\"\ncd \"$OMA_FC\"\n/usr/bin/time -v timeout -k 20 300 lake env lean --profile OMADiagnosticHelpersV66.lean 2>&1 | tee \"$GITHUB_WORKSPACE/diagnostics/helpers.log\"\nrc=${PIPESTATUS[0]}\nprintf '%s\\n' \"$rc\" > \"$GITHUB_WORKSPACE/diagnostics/helpers-exit.txt\"\nexit \"$rc\"\n"
+          "name": "Run unmodified project checker on full proof",
+          "run": "set -euo pipefail\nexport PATH=\"$ELAN_HOME/bin:$PATH\"\n/usr/bin/time -v bash tools/check.sh proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H2.R1.H1.R1.H1.R1.H1.lean diagnostics/full-proof-verdict.json 2>&1 | tee diagnostics/full-checker.log\n"
         },
         {
-          "name": "Audit every requested helper theorem",
+          "name": "Read official full-proof verdict",
           "if": "always()",
-          "run": "python3 -I - <<'AUDIT'\nfrom pathlib import Path\nimport json,re,sys\nroot=Path('diagnostics');source=(root/'OMADiagnosticHelpersV66.lean').read_text();log=(root/'helpers.log').read_text() if (root/'helpers.log').exists() else ''\ntargets=re.findall(r'^#print axioms (.+)$',source,re.M);results={}\nfor target in targets:\n    m=re.search(r\"'\"+re.escape(target)+r\"' depends on axioms: \\[(.*?)\\]\",log,re.S)\n    axioms={a.strip() for a in m.group(1).replace('\\n',' ').split(',')} if m else None\n    no_axioms=\"'\"+target+\"' does not depend on any axioms\" in log\n    results[target]={'axioms':sorted(axioms) if axioms is not None else [],'accepted_axioms':no_axioms or axioms is not None and axioms <= {'propext','Classical.choice','Quot.sound'}}\nrc=(root/'helpers-exit.txt').read_text().strip() if (root/'helpers-exit.txt').exists() else 'missing'\nok=rc=='0' and bool(targets) and all(r['accepted_axioms'] for r in results.values())\nreport={'scope':'Research helpers only; no original problem solution is asserted','all_helpers_compile':ok,'compile_exit':rc,'theorems':results}\n(root/'helpers-verdict.json').write_text(json.dumps(report,indent=2)+'\\n');print(json.dumps(report));sys.exit(0 if ok else 1)\nAUDIT\n"
+          "run": "python3 -I - <<'PY'\nfrom pathlib import Path\nimport json,sys\np=Path('diagnostics/full-proof-verdict.json')\nif not p.exists():\n print('Full checker produced no verdict');sys.exit(1)\nd=json.loads(p.read_text());print(json.dumps(d));sys.exit(0 if d.get('verdict')=='accepted' else 1)\nPY\n"
         },
         {
-          "name": "Upload helper diagnostics",
+          "name": "Upload full-proof verdict",
           "if": "always()",
           "uses": "actions/upload-artifact@v4",
           "with": {
-            "name": "erdos1052-helpers-v66",
+            "name": "erdos1052-full-e11-v69",
             "path": "diagnostics/",
             "retention-days": 7,
             "if-no-files-found": "warn"
