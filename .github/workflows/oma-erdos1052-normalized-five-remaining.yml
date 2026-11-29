@@ -1,0 +1,185 @@
+{
+  "name": "erdos1052-normalized-five-remaining",
+  "run-name": "Check all remaining normalized class-five prime cases",
+  "on": {
+    "push": {
+      "branches": [
+        "oma/diagnostic-erdos1052"
+      ],
+      "paths": [
+        ".github/workflows/oma-erdos1052-normalized-five-remaining.yml"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "erdos1052-normalized-five-remaining",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "hash-certificate": {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 90,
+      "env": {
+        "ELAN_HOME": "/mnt/oma/elan",
+        "OMA_FC": "/mnt/oma/fc",
+        "LEAN_NUM_THREADS": "1",
+        "HELPER_COMMIT": "1e6354568bf26a1a401ac915866a004495bcca4f",
+        "FC_COMMIT": "9097e2f90e66d2f6244209cb1c07f7120d17ec53",
+        "CHECK_FILES": "${{ matrix.files }}"
+      },
+      "steps": [
+        {
+          "name": "Read pinned public project checker",
+          "uses": "actions/checkout@v4",
+          "with": {
+            "repository": "lefttosolve2/open-math-agents",
+            "ref": "1d213f09ff9703da79f5b96896fd87d1795c032d",
+            "persist-credentials": false,
+            "fetch-depth": 1,
+            "sparse-checkout": "tools\ndata\nreductions\nstatements\n"
+          }
+        },
+        {
+          "name": "Read pinned reductions and exact matrix submission",
+          "run": "set -euo pipefail\nmkdir -p proofs reductions diagnostics\ngit fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ngit show FETCH_HEAD:reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.lean > reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.lean\nprintf '%s  %s\\n' 0eaf3c7e5457fa5066d1aa4dcdc47c3ba8e56b8b1009fea166d17540309fddbf reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.lean | sha256sum --check -\ngit show FETCH_HEAD:reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.lean > reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.lean\nprintf '%s  %s\\n' 5d212d2025fba4967bc9951173f00711e8da98dfccec8f7fa912dfdc38f004f5 reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.lean | sha256sum --check -\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/proof-commit.txt\ngit show FETCH_HEAD:reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.lean > reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.lean\nprintf '%s  %s\\n' 99bfd244d70ddb9c275ce93d26b824a0b9189864b2f35ebb065d1fd98b052c75 reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.lean | sha256sum --check -\ngit show FETCH_HEAD:reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.lean > reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.lean\nprintf '%s  %s\\n' 7563bbffca4d9880318194eb576530ea1d0a50accadb18bcaa6d4fecf131a1ea reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.lean | sha256sum --check -\ngit show FETCH_HEAD:reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.lean > reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.lean\nprintf '%s  %s\\n' 951d85009cc03179130829dec9a2eb49dda11e291f5285dd63ab9b7b6d117982 reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.lean | sha256sum --check -\ngit show FETCH_HEAD:reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.lean > reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.lean\nprintf '%s  %s\\n' ac7a0b15906fa759e6cf32d212c5ca125014750b18952043312a31ee037aea3e reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.lean | sha256sum --check -\ngit show FETCH_HEAD:reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.lean > reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.lean\nprintf '%s  %s\\n' b3e8eaeb55ec0784c69d2ffd9f02d925e04e9ab4b15a759b9f2e4af188109e8d reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.lean | sha256sum --check -\ngit show FETCH_HEAD:reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H3.R1.lean > reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H3.R1.lean\nprintf '%s  %s\\n' 16335b31bcf381fa1edff1e19c538be1f0dbff1ff6bacc83e0e74b9844295a1a reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H3.R1.lean | sha256sum --check -\npython3 -I - <<'READ'\nfrom pathlib import Path\nimport os,subprocess,hashlib\nhashes={'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.lean': '7563bbffca4d9880318194eb576530ea1d0a50accadb18bcaa6d4fecf131a1ea', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.lean': '951d85009cc03179130829dec9a2eb49dda11e291f5285dd63ab9b7b6d117982', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.lean': 'ac7a0b15906fa759e6cf32d212c5ca125014750b18952043312a31ee037aea3e', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.lean': 'b3e8eaeb55ec0784c69d2ffd9f02d925e04e9ab4b15a759b9f2e4af188109e8d', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H3.R1.lean': '16335b31bcf381fa1edff1e19c538be1f0dbff1ff6bacc83e0e74b9844295a1a', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H1.lean': '805b24d344cab5698cd185ff01842374e67715fd057598f5f4101d1c4ce38d41', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H1.lean': 'df4b0a1ed2da9d29f9dd9d317d122751a037a722080dc18c90b9ead1c988c38e', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H1.lean': 'd685f03476db5bc84e5350ef4b9a78e7dc56afa797dba5bdbfbb51271270c6e5', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H1.lean': '4f4919e099dafbec4699ebe4962ad3b83eeb1c61f6bf65d0ad7e81915806a61c', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H3.R1.H1.lean': '7a61b1afd634c13c6305db55a2bcdd3edd8b86fa1b89eeb0505bf0b669af38c3', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H2.lean': 'ef76975279983fc9415a22d0504a0695c41aabb920cfb2f525cf7897bb21aab4', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H3.lean': '7de57b6f90861e5e0392293f794aa238c2a2c288a9c901b94aa9937d75bf8165', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H2.lean': '876c92f2a1eb3474cd25b3a65cdbc5ae53855249df34e945b1945a60ad7310e9', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H2.lean': '454dc3eecaf4a82eecad4d5a99e05f76c0c65e27c503d3637f3ac503e9ae81b8', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H3.R1.H2.lean': '5d7d1d170324f4758175939daa384470777da53d3f514f95ef16ec3c52a2f709', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H3.R1.H3.lean': '017b65d29862a8ab95be2c17c304e302317e5463fe7d8d21c3ef57ea17f31025', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H4.lean': '7e5d75a435a1e68a6f4c473f7172c12884eec31d26199924fc4acdaeca19e0fa', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H3.lean': '7376c83ea88b334beb500ca62ace590941a86dc41141f45baa4368f9da9d7bc3', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H4.lean': '02a2b93b6806693d7881ea4f470fa5b05f4c22b5eccfe645d7bd5cb59dd2f01b', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H4.lean': 'c47df0b85642f437e2ce27ada4bf4d02d25cfafefa012fa49d29b12ac81597ef'}\nfor name in os.environ['CHECK_FILES'].split():\n b=subprocess.check_output(['git','show','FETCH_HEAD:'+name]); assert hashlib.sha256(b).hexdigest()==hashes[name];Path(name).write_bytes(b)\nREAD\n"
+        },
+        {
+          "name": "Prepare pinned formal-conjectures",
+          "run": "set -euo pipefail\nsudo mkdir -p /mnt/oma\nsudo chown \"$(id -u):$(id -g)\" /mnt/oma\ngit init -q \"$OMA_FC\"\ngit -C \"$OMA_FC\" remote add origin https://github.com/google-deepmind/formal-conjectures\ngit -C \"$OMA_FC\" fetch -q --depth 1 origin \"$FC_COMMIT\"\ngit -C \"$OMA_FC\" checkout -q FETCH_HEAD\ntest \"$(cat \"$OMA_FC/lean-toolchain\")\" = leanprover/lean4:v4.33.1\n"
+        },
+        {
+          "name": "Restore existing fork cache if present",
+          "uses": "actions/cache/restore@v4",
+          "id": "cache",
+          "with": {
+            "path": "/mnt/oma/elan\n/mnt/oma/fc/.lake\n",
+            "key": "lean-mnt-v1-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Download pinned Lean and Mathlib on GitHub runner",
+          "env": {
+            "CACHE_HIT": "${{ steps.cache.outputs.cache-hit }}"
+          },
+          "run": "set -euo pipefail\necho \"$ELAN_HOME/bin\" >> \"$GITHUB_PATH\"\nretry() { for attempt in 1 2 3 4; do \"$@\" && return 0; echo \"setup attempt $attempt failed\"; sleep $((attempt * 20)); done; return 1; }\nif [ \"$CACHE_HIT\" != true ]; then\n  if [ ! -x \"$ELAN_HOME/bin/lake\" ]; then\n    retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o \"$RUNNER_TEMP/elan-init.sh\"\n    retry sh \"$RUNNER_TEMP/elan-init.sh\" -y --default-toolchain none\n  fi\n  cd \"$OMA_FC\"\n  retry \"$ELAN_HOME/bin/lake\" exe cache get\nfi\ncd \"$OMA_FC\"\n\"$ELAN_HOME/bin/lean\" --version\ndf -h / /mnt\nfree -m\n"
+        },
+        {
+          "name": "Restore previously compiled canonical imports",
+          "id": "imports_cache",
+          "uses": "actions/cache/restore@v4",
+          "with": {
+            "path": "/mnt/oma/fc/.lake/build",
+            "key": "oma-a5-prefix-fullchain-16335b31bcf381fa1edff1e19c538be1f0dbff1ff6bacc83e0e74b9844295a1a-9097e2f90e66d2f6244209cb1c07f7120d17ec53",
+            "restore-keys": "oma-helper-imports-v3-e7-1d213f09ff9703da79f5b96896fd87d1795c032d-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Build exact canonical import with visible logs",
+          "id": "imports",
+          "run": "set -euo pipefail\npython3 -I - <<'COPY'\nfrom pathlib import Path\nimport os,re,shutil\nroot=Path(os.environ['GITHUB_WORKSPACE']);fc=Path(os.environ['OMA_FC'])\nfor directory,prefix,library in [('reductions','R_','OMAReductions'),('statements','S_','OMAStatements')]:\n    dest=fc/library;dest.mkdir(exist_ok=True)\n    for source in (root/directory).glob('*.lean'):\n        shutil.copyfile(source,dest/(prefix+re.sub(r'[^A-Za-z0-9]','_',source.stem)+'.lean'))\n    lake=fc/'lakefile.toml';text=lake.read_text()\n    if 'name = \"'+library+'\"' not in text:\n        lake.write_text(text+'\\n[[lean_lib]]\\nname = \"'+library+'\"\\nglobs = [\"'+library+'.+\"]\\n')\nCOPY\ncd \"$OMA_FC\"\n/usr/bin/time -v timeout 1200 lake build OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H2_R1_H2_R1_H2_R1_H4_R1_H3_R1_H2_R1_H3_R1 2>&1 | tee \"$GITHUB_WORKSPACE/diagnostics/imports.log\"\n"
+        },
+        {
+          "name": "Cache verified canonical imports for subsequent helper fixes",
+          "if": "steps.imports.outcome == 'success' && steps.imports_cache.outputs.cache-hit != 'true'",
+          "uses": "actions/cache/save@v4",
+          "with": {
+            "path": "/mnt/oma/fc/.lake/build",
+            "key": "oma-a5-prefix-fullchain-16335b31bcf381fa1edff1e19c538be1f0dbff1ff6bacc83e0e74b9844295a1a-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Run each unmodified project check and print its verdict",
+          "run": "set -euo pipefail\nexport PATH=\"$ELAN_HOME/bin:$PATH\"\npython3 -I - <<'CHECK'\nfrom pathlib import Path\nimport os,json,subprocess,sys\nok=True\nfor index,name in enumerate(os.environ['CHECK_FILES'].split()):\n out=f'diagnostics/verdict-{index}.json'\n result=subprocess.run(['/usr/bin/time','-v','bash','tools/check.sh',name,out])\n if Path(out).exists():\n  verdict=json.loads(Path(out).read_text());print(json.dumps(verdict),flush=True);ok &= verdict.get('verdict')=='accepted'\n else:\n  print(name+': no verdict',flush=True);ok=False\nsys.exit(0 if ok else 1)\nCHECK\n"
+        },
+        {
+          "name": "Collect all official verdicts",
+          "if": "always()",
+          "run": "python3 -I - <<'READ'\nfrom pathlib import Path\nimport json\nvalues=[json.loads(p.read_text()) for p in sorted(Path('diagnostics').glob('verdict-*.json'))]\nPath('diagnostics/all-verdicts.json').write_text(json.dumps(values,indent=2))\nprint(json.dumps([{k:v.get(k)for k in ['file','verdict','reason']}for v in values]))\nREAD\n"
+        },
+        {
+          "name": "Upload full-proof verdict",
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "normalized-five-${{ matrix.case }}",
+            "path": "diagnostics/",
+            "retention-days": 7,
+            "if-no-files-found": "warn"
+          }
+        }
+      ],
+      "name": "Full checker ${{ matrix.case }}",
+      "strategy": {
+        "fail-fast": false,
+        "max-parallel": 4,
+        "matrix": {
+          "include": [
+            {
+              "case": "force_R2",
+              "files": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.lean proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H1.lean"
+            },
+            {
+              "case": "force_R3",
+              "files": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.lean proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H1.lean"
+            },
+            {
+              "case": "force_R4",
+              "files": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.lean proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H1.lean"
+            },
+            {
+              "case": "force_R5",
+              "files": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.lean proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H1.lean"
+            },
+            {
+              "case": "force_R6",
+              "files": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H3.R1.lean proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H3.R1.H1.lean"
+            },
+            {
+              "case": "leaf_H0",
+              "files": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H2.lean"
+            },
+            {
+              "case": "leaf_H1",
+              "files": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H3.lean"
+            },
+            {
+              "case": "leaf_H2",
+              "files": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H2.lean"
+            },
+            {
+              "case": "leaf_H3",
+              "files": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H2.lean"
+            },
+            {
+              "case": "leaf_H4",
+              "files": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H3.R1.H2.lean"
+            },
+            {
+              "case": "leaf_H5",
+              "files": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H3.R1.H3.lean"
+            },
+            {
+              "case": "leaf_H6",
+              "files": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.R1.H4.lean"
+            },
+            {
+              "case": "leaf_H7",
+              "files": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H3.lean"
+            },
+            {
+              "case": "leaf_H8",
+              "files": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H3.R1.H4.lean"
+            },
+            {
+              "case": "leaf_H9",
+              "files": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H2.R1.H2.R1.H2.R1.H4.R1.H4.lean"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
