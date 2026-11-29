@@ -26,7 +26,7 @@
         "ELAN_HOME": "/mnt/oma/elan",
         "OMA_FC": "/mnt/oma/fc",
         "LEAN_NUM_THREADS": "1",
-        "HELPER_COMMIT": "7cf666e840dd881556fd925d43971bee2c43bd65",
+        "HELPER_COMMIT": "3c960d4880887736b45f27bc25f6f2000f7ce87e",
         "FC_COMMIT": "9097e2f90e66d2f6244209cb1c07f7120d17ec53"
       },
       "steps": [
