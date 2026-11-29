@@ -1,0 +1,831 @@
+{
+  "name": "erdos1052-class-one-r2-all",
+  "run-name": "Check all renamed R2 normalized class-one prime cases",
+  "on": {
+    "push": {
+      "branches": [
+        "oma/diagnostic-erdos1052"
+      ],
+      "paths": [
+        ".github/workflows/oma-erdos1052-class-one-r2-all.yml"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "erdos1052-class-one-r2-all",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "prepare-imports": {
+      "name": "Prepare shared canonical import cache",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 60,
+      "env": {
+        "ELAN_HOME": "/mnt/oma/elan",
+        "OMA_FC": "/mnt/oma/fc",
+        "LEAN_NUM_THREADS": "1",
+        "HELPER_COMMIT": "62bbadeac03fd3eaae30ca9731362b997b88187a",
+        "FC_COMMIT": "9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+      },
+      "steps": [
+        {
+          "name": "Read pinned public project checker",
+          "uses": "actions/checkout@v4",
+          "with": {
+            "repository": "lefttosolve2/open-math-agents",
+            "ref": "1d213f09ff9703da79f5b96896fd87d1795c032d",
+            "persist-credentials": false,
+            "fetch-depth": 1,
+            "sparse-checkout": "tools\ndata\nreductions\nstatements\n"
+          }
+        },
+        {
+          "name": "Read hash-pinned canonical reductions and matrix submission",
+          "run": "set -euo pipefail\nmkdir -p proofs reductions diagnostics\ngit fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$HELPER_COMMIT\"\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/proof-commit.txt\nsha256sum tools/check.sh tools/lint.py > diagnostics/checker-hashes-before.txt\npython3 -I - <<'READ'\nfrom pathlib import Path\nimport hashlib,json,os,subprocess\ncanonical = {'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.lean': 'f2dd7c5ecba3798fc6016b2c1c6ca1e34a190843327d304eb7f0947d1f72e4e4', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.lean': 'b95e8c870681c36c3bdc02426e0a5dd26cecd864deb4005168614bfa2c720c3e', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.lean': '6d3f07229c47578bfb88a4ce8442cdc06dfe8ff3a59f01c4b94a2ed1b67c90aa', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.lean': '4850e64f17a1a3b5b8c3bda75a53d606faf3f41cc5159e8937d54639220fc30e', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.lean': '6711cecbc8d4cc323f3353f80fa11519b29b7aa237061b8739d031d6722a3808', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.lean': '61a39ca3237f1179d5dba38d7afcba87e8ecf13ad314f24c03c0a8c80b5ea769', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.lean': '5f172dc4f07755b3eb8d6de6f3dee834b00eb7063b933eaf2055a132108e06b4', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.H3.R1.lean': '3b510d10cdcdc05da8f500cfcb8a50e478cfddd096cf8346246ae0611dee8607', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.H3.R1.H3.R1.lean': '590900690c56a232f8021e204448fedfed3f90be76feec2f790fd6341f612862', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.lean': '5e09cd43f9ad2b0a8fbe75645fcebcc51086d8cb18e22a1becb573aaed49bf5e', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.lean': 'a9e4c06df9b7230a942c7a7859259a1065c9d9665cd4102e0d74c29dbd4e0324', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.H4.R1.lean': 'b7acc631f238c1db737ff8f84f634d27178184a8549be35a835fa3e85159b098', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.lean': '4945d46429f856996093e4ec7c67aaf2d1724ad9f1532fd849ee3a6bc468da3d', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.lean': '3161e5c6c515b9124f640c934d57a2769b88be403678b529fd160722cd64f2dd', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.lean': '964b34a52282b4bc954f25e5150a219f32198146deecc8baf9bc9d39a61e8500', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.lean': 'a05b8b940747b02250b7557a98f36f542a11e9dbf5d083ec21d2eafa69f0bdbf', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.lean': '91338989f478f41c41e37e859c37dde7136357dcbe5dc7d24fafe94edbb77bfc', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.lean': 'ff798e9f06dcdb82903300e090c8825b7ccebdb692505cd462010b5d461fab48', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.lean': 'e9ec94f6eaf757ae9a8157d11a078fd40a35fa59db001cef885510cc57ec233b', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H2.R1.lean': 'e9284eafab3e8fccb876c15c7ee690157e746668507361f5a044bc79bbe815e2', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.lean': '3890875a273fc7c00c0eadcca5a996e8c79b550f4b5a62060c5cfd934ea2c507', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H4.R1.H2.R1.lean': 'b2198af94be3a9eb1b1d113967e7e42e313a0685d11ae564ed723531a0d7708d', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H3.R1.lean': 'bdd8f2c3aba9e8698213ca3549b55e22c29881c659eb893636d35d070a008982', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H4.R1.lean': '06fb9654c9bfffa3661e098e6c7af6945de48e89b29b8d5de5d6aabb63495dfe', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H3.R1.lean': '10c5e3773dbd2297729726268fb7ffde79dc60b58a47bc410c43f9fd5d47ab8f', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H3.R1.H3.R1.lean': '2be7eac2816b3d14d1fd550898ba79670e72acc649ebbd2f68871476c502e9eb', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.lean': 'c66836b1b112a0d9a56768ddf47dc2347b6616f37676e5fc33484f47a31476eb', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.lean': 'dfc48a6b0959570992f0dea861406b69bc84a1d215a65c5266d8b2216c5b41ad', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.lean': '00a7c41e0c1418b1b089b7a54ee00586649739f44414907f63e78ad693d953ad', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H4.R1.lean': 'ec95eace44d781de55b79f98cdfc392a812e162c0f67ace2f854dacaf166c33c', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.lean': '9a20d62e42124e115a57f3b3db12774e8c7df8d2d2e97b4d8d44a12ec36925f4', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.lean': '0fa68c927cfe70d06bcb26e45a45703b76545addcca3332b38cacbfb638ee273', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.lean': 'fead5ad12918c055816401a6f9f1899428d31a8f1cb8bea793bc49259ad09b84', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.lean': 'c5c2aab7bff462553f91277a6b798ad219efed78595f322ba25b9f83ab6746c0', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.lean': '7c4f9d00e5954b9ac003a9b808e1fac6213c04ac9789f2089a1d678f303a612c', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.lean': 'e00d1902b21d44276c3ed9aa6f316da791f9f8e2b97fb55a0328e81298ca4caa', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.H3.R1.lean': '973e23f8a5cc0f2cdf702648499bdfa99968b531cb7fadd75cc73d3130987915', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H4.R1.lean': '3e1207c9d47e9a2eaf348988ac49a9e73ad65a935652e139d04a3ac6d3e184c6', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.lean': '0eaf3c7e5457fa5066d1aa4dcdc47c3ba8e56b8b1009fea166d17540309fddbf'}\nwanted = dict(canonical)\nnames = os.environ.get('CHECK_FILES', '').split()\nassert len(names) <= 1\nif names:\n    name = names[0]\n    expected = os.environ['CHECK_SHA256']\n    assert len(expected) == 64 and all(c in '0123456789abcdef' for c in expected)\n    assert name.startswith(('reductions/', 'proofs/')) and name.endswith('.lean')\n    assert '..' not in name\n    if name in canonical:\n        assert canonical[name] == expected\n    wanted[name] = expected\nfor name, expected in wanted.items():\n    data = subprocess.check_output(['git','show','FETCH_HEAD:'+name])\n    assert hashlib.sha256(data).hexdigest() == expected, name\n    Path(name).write_bytes(data)\nPath('diagnostics/source-hashes.json').write_text(json.dumps(wanted,indent=2))\nREAD\n"
+        },
+        {
+          "name": "Prepare pinned formal-conjectures",
+          "run": "set -euo pipefail\nsudo mkdir -p /mnt/oma\nsudo chown \"$(id -u):$(id -g)\" /mnt/oma\ngit init -q \"$OMA_FC\"\ngit -C \"$OMA_FC\" remote add origin https://github.com/google-deepmind/formal-conjectures\ngit -C \"$OMA_FC\" fetch -q --depth 1 origin \"$FC_COMMIT\"\ngit -C \"$OMA_FC\" checkout -q FETCH_HEAD\ntest \"$(cat \"$OMA_FC/lean-toolchain\")\" = leanprover/lean4:v4.33.1\n"
+        },
+        {
+          "name": "Restore existing fork cache if present",
+          "uses": "actions/cache/restore@v4",
+          "id": "cache",
+          "with": {
+            "path": "/mnt/oma/elan\n/mnt/oma/fc/.lake\n",
+            "key": "lean-mnt-v1-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Download pinned Lean and Mathlib on GitHub runner",
+          "env": {
+            "CACHE_HIT": "${{ steps.cache.outputs.cache-hit }}"
+          },
+          "run": "set -euo pipefail\necho \"$ELAN_HOME/bin\" >> \"$GITHUB_PATH\"\nretry() { for attempt in 1 2 3 4; do \"$@\" && return 0; echo \"setup attempt $attempt failed\"; sleep $((attempt * 20)); done; return 1; }\nif [ \"$CACHE_HIT\" != true ]; then\n  if [ ! -x \"$ELAN_HOME/bin/lake\" ]; then\n    retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o \"$RUNNER_TEMP/elan-init.sh\"\n    retry sh \"$RUNNER_TEMP/elan-init.sh\" -y --default-toolchain none\n  fi\n  cd \"$OMA_FC\"\n  retry \"$ELAN_HOME/bin/lake\" exe cache get\nfi\ncd \"$OMA_FC\"\n\"$ELAN_HOME/bin/lean\" --version\ndf -h / /mnt\nfree -m\n"
+        },
+        {
+          "name": "Restore previously compiled canonical imports",
+          "id": "imports_cache",
+          "uses": "actions/cache/restore@v4",
+          "with": {
+            "path": "/mnt/oma/fc/.lake/build",
+            "key": "oma-class-one-r2-all-imports-8b8985950be408b3d7bff3d4fcb5a7685a5973441d99a793e0dd7c1bc6c31d55-9097e2f90e66d2f6244209cb1c07f7120d17ec53",
+            "restore-keys": "oma-class-one-h39-3d6c13ae8b08171306d647918e20c5cce05e9df79a29ff99f5639f31485dada5-9097e2f90e66d2f6244209cb1c07f7120d17ec53\noma-class-one-root-2806c03cac81be4df7da074c683eab40d2e9c21dc80b559219b37204cacdcf5c-9097e2f90e66d2f6244209cb1c07f7120d17ec53\noma-helper-imports-v3-e7-1d213f09ff9703da79f5b96896fd87d1795c032d-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Warm all 38 exact canonical class-one imports once",
+          "id": "imports",
+          "run": "set -euo pipefail\npython3 -I - <<'COPY'\nfrom pathlib import Path\nimport os,re,shutil\nroot=Path(os.environ['GITHUB_WORKSPACE']);fc=Path(os.environ['OMA_FC'])\nfor directory,prefix,library in [('reductions','R_','OMAReductions'),('statements','S_','OMAStatements')]:\n    dest=fc/library;dest.mkdir(exist_ok=True)\n    for source in (root/directory).glob('*.lean'):\n        shutil.copyfile(source,dest/(prefix+re.sub(r'[^A-Za-z0-9]','_',source.stem)+'.lean'))\n    lake=fc/'lakefile.toml';text=lake.read_text()\n    if 'name = \"'+library+'\"' not in text:\n        lake.write_text(text+'\\n[[lean_lib]]\\nname = \"'+library+'\"\\nglobs = [\"'+library+'.+\"]\\n')\nCOPY\ncd \"$OMA_FC\"\n/usr/bin/time -v timeout 1200 lake build OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H2_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H2_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H2_R1_H3_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H2_R1_H3_R1_H3_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H3_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H3_R1_H4_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H2_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H3_R1_H2_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H4_R1_H2_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H4_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H3_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H4_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H3_R1_H2_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H3_R1_H2_R1_H2_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H3_R1_H2_R1_H2_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H3_R1_H2_R1_H2_R1_H3_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H3_R1_H2_R1_H2_R1_H3_R1_H3_R1_H2_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H3_R1_H2_R1_H2_R1_H3_R1_H3_R1_H2_R1_H3_R1 OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H3_R1_H2_R1_H4_R1 2>&1 | tee \"$GITHUB_WORKSPACE/diagnostics/imports.log\"\n"
+        },
+        {
+          "name": "Save verified canonical imports for the remaining matrix",
+          "if": "steps.imports.outcome == 'success' && steps.imports_cache.outputs.cache-hit != 'true'",
+          "uses": "actions/cache/save@v4",
+          "with": {
+            "path": "/mnt/oma/fc/.lake/build",
+            "key": "oma-class-one-r2-all-imports-8b8985950be408b3d7bff3d4fcb5a7685a5973441d99a793e0dd7c1bc6c31d55-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Upload official verdicts and setup logs",
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "class-one-r2-imports",
+            "path": "diagnostics/",
+            "retention-days": 7,
+            "if-no-files-found": "warn"
+          }
+        }
+      ]
+    },
+    "official-check": {
+      "name": "Full checker ${{ matrix.case }}",
+      "needs": "prepare-imports",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 90,
+      "env": {
+        "ELAN_HOME": "/mnt/oma/elan",
+        "OMA_FC": "/mnt/oma/fc",
+        "LEAN_NUM_THREADS": "1",
+        "HELPER_COMMIT": "62bbadeac03fd3eaae30ca9731362b997b88187a",
+        "FC_COMMIT": "9097e2f90e66d2f6244209cb1c07f7120d17ec53",
+        "CHECK_FILES": "${{ matrix.file }}",
+        "CHECK_SHA256": "${{ matrix.sha256 }}"
+      },
+      "strategy": {
+        "fail-fast": false,
+        "max-parallel": 8,
+        "matrix": {
+          "include": [
+            {
+              "case": "reduction_R0",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.lean",
+              "sha256": "f2dd7c5ecba3798fc6016b2c1c6ca1e34a190843327d304eb7f0947d1f72e4e4"
+            },
+            {
+              "case": "reduction_R1",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.lean",
+              "sha256": "b95e8c870681c36c3bdc02426e0a5dd26cecd864deb4005168614bfa2c720c3e"
+            },
+            {
+              "case": "reduction_R2",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.lean",
+              "sha256": "6d3f07229c47578bfb88a4ce8442cdc06dfe8ff3a59f01c4b94a2ed1b67c90aa"
+            },
+            {
+              "case": "reduction_R3",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.lean",
+              "sha256": "4850e64f17a1a3b5b8c3bda75a53d606faf3f41cc5159e8937d54639220fc30e"
+            },
+            {
+              "case": "reduction_R4",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.lean",
+              "sha256": "6711cecbc8d4cc323f3353f80fa11519b29b7aa237061b8739d031d6722a3808"
+            },
+            {
+              "case": "reduction_R5",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.lean",
+              "sha256": "61a39ca3237f1179d5dba38d7afcba87e8ecf13ad314f24c03c0a8c80b5ea769"
+            },
+            {
+              "case": "reduction_R6",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.lean",
+              "sha256": "5f172dc4f07755b3eb8d6de6f3dee834b00eb7063b933eaf2055a132108e06b4"
+            },
+            {
+              "case": "reduction_R7",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.H3.R1.lean",
+              "sha256": "3b510d10cdcdc05da8f500cfcb8a50e478cfddd096cf8346246ae0611dee8607"
+            },
+            {
+              "case": "reduction_R8",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.H3.R1.H3.R1.lean",
+              "sha256": "590900690c56a232f8021e204448fedfed3f90be76feec2f790fd6341f612862"
+            },
+            {
+              "case": "reduction_R9",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.lean",
+              "sha256": "5e09cd43f9ad2b0a8fbe75645fcebcc51086d8cb18e22a1becb573aaed49bf5e"
+            },
+            {
+              "case": "reduction_R10",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.lean",
+              "sha256": "a9e4c06df9b7230a942c7a7859259a1065c9d9665cd4102e0d74c29dbd4e0324"
+            },
+            {
+              "case": "reduction_R11",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.H4.R1.lean",
+              "sha256": "b7acc631f238c1db737ff8f84f634d27178184a8549be35a835fa3e85159b098"
+            },
+            {
+              "case": "reduction_R12",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.lean",
+              "sha256": "4945d46429f856996093e4ec7c67aaf2d1724ad9f1532fd849ee3a6bc468da3d"
+            },
+            {
+              "case": "reduction_R13",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.lean",
+              "sha256": "3161e5c6c515b9124f640c934d57a2769b88be403678b529fd160722cd64f2dd"
+            },
+            {
+              "case": "reduction_R14",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.lean",
+              "sha256": "964b34a52282b4bc954f25e5150a219f32198146deecc8baf9bc9d39a61e8500"
+            },
+            {
+              "case": "reduction_R15",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.lean",
+              "sha256": "a05b8b940747b02250b7557a98f36f542a11e9dbf5d083ec21d2eafa69f0bdbf"
+            },
+            {
+              "case": "reduction_R16",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.lean",
+              "sha256": "91338989f478f41c41e37e859c37dde7136357dcbe5dc7d24fafe94edbb77bfc"
+            },
+            {
+              "case": "reduction_R17",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.lean",
+              "sha256": "ff798e9f06dcdb82903300e090c8825b7ccebdb692505cd462010b5d461fab48"
+            },
+            {
+              "case": "reduction_R18",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.lean",
+              "sha256": "e9ec94f6eaf757ae9a8157d11a078fd40a35fa59db001cef885510cc57ec233b"
+            },
+            {
+              "case": "reduction_R19",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H2.R1.lean",
+              "sha256": "e9284eafab3e8fccb876c15c7ee690157e746668507361f5a044bc79bbe815e2"
+            },
+            {
+              "case": "reduction_R20",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.lean",
+              "sha256": "3890875a273fc7c00c0eadcca5a996e8c79b550f4b5a62060c5cfd934ea2c507"
+            },
+            {
+              "case": "reduction_R21",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H4.R1.H2.R1.lean",
+              "sha256": "b2198af94be3a9eb1b1d113967e7e42e313a0685d11ae564ed723531a0d7708d"
+            },
+            {
+              "case": "reduction_R22",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H3.R1.lean",
+              "sha256": "bdd8f2c3aba9e8698213ca3549b55e22c29881c659eb893636d35d070a008982"
+            },
+            {
+              "case": "reduction_R23",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H4.R1.lean",
+              "sha256": "06fb9654c9bfffa3661e098e6c7af6945de48e89b29b8d5de5d6aabb63495dfe"
+            },
+            {
+              "case": "reduction_R24",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H3.R1.lean",
+              "sha256": "10c5e3773dbd2297729726268fb7ffde79dc60b58a47bc410c43f9fd5d47ab8f"
+            },
+            {
+              "case": "reduction_R25",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H3.R1.H3.R1.lean",
+              "sha256": "2be7eac2816b3d14d1fd550898ba79670e72acc649ebbd2f68871476c502e9eb"
+            },
+            {
+              "case": "reduction_R26",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.lean",
+              "sha256": "c66836b1b112a0d9a56768ddf47dc2347b6616f37676e5fc33484f47a31476eb"
+            },
+            {
+              "case": "reduction_R27",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.lean",
+              "sha256": "dfc48a6b0959570992f0dea861406b69bc84a1d215a65c5266d8b2216c5b41ad"
+            },
+            {
+              "case": "reduction_R28",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.lean",
+              "sha256": "00a7c41e0c1418b1b089b7a54ee00586649739f44414907f63e78ad693d953ad"
+            },
+            {
+              "case": "reduction_R29",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H4.R1.lean",
+              "sha256": "ec95eace44d781de55b79f98cdfc392a812e162c0f67ace2f854dacaf166c33c"
+            },
+            {
+              "case": "reduction_R30",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.lean",
+              "sha256": "9a20d62e42124e115a57f3b3db12774e8c7df8d2d2e97b4d8d44a12ec36925f4"
+            },
+            {
+              "case": "reduction_R31",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.lean",
+              "sha256": "0fa68c927cfe70d06bcb26e45a45703b76545addcca3332b38cacbfb638ee273"
+            },
+            {
+              "case": "reduction_R32",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.lean",
+              "sha256": "fead5ad12918c055816401a6f9f1899428d31a8f1cb8bea793bc49259ad09b84"
+            },
+            {
+              "case": "reduction_R33",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.lean",
+              "sha256": "c5c2aab7bff462553f91277a6b798ad219efed78595f322ba25b9f83ab6746c0"
+            },
+            {
+              "case": "reduction_R34",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.lean",
+              "sha256": "7c4f9d00e5954b9ac003a9b808e1fac6213c04ac9789f2089a1d678f303a612c"
+            },
+            {
+              "case": "reduction_R35",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.lean",
+              "sha256": "e00d1902b21d44276c3ed9aa6f316da791f9f8e2b97fb55a0328e81298ca4caa"
+            },
+            {
+              "case": "reduction_R36",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.H3.R1.lean",
+              "sha256": "973e23f8a5cc0f2cdf702648499bdfa99968b531cb7fadd75cc73d3130987915"
+            },
+            {
+              "case": "reduction_R37",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H4.R1.lean",
+              "sha256": "3e1207c9d47e9a2eaf348988ac49a9e73ad65a935652e139d04a3ac6d3e184c6"
+            },
+            {
+              "case": "force_R0",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H1.lean",
+              "sha256": "c5733007a7065a122ff6aec79d26449da90e61dfffd94ccc496abc4a466c74b7"
+            },
+            {
+              "case": "force_R1",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H1.lean",
+              "sha256": "98d9a34bf7739fdad2ce5385bd9c60126a01de89ba4913b894aae21807c70756"
+            },
+            {
+              "case": "force_R2",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H1.lean",
+              "sha256": "558d840b687c45991fc037fd27815379a29ba5a66749d5b4acb7d444683ad377"
+            },
+            {
+              "case": "force_R3",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H1.lean",
+              "sha256": "06f62d26d4645ae2995b8cd3ea0f6055f5a5484646a73c20c94fbda0dbc36448"
+            },
+            {
+              "case": "force_R4",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H1.lean",
+              "sha256": "e384f8d7bd78999b67f6f3d7da0a46be6cae3ed9a466955069f7b278fc287fdc"
+            },
+            {
+              "case": "force_R5",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H1.lean",
+              "sha256": "98d691d595c7dd52e52d17191b4689949430ba8a09bcc1eda6c4d7f5e250980b"
+            },
+            {
+              "case": "force_R6",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.H1.lean",
+              "sha256": "1eb8fee1c54e433ac2d8cf81907ddede1f532d8392a3feacdd21b18a1d04cd25"
+            },
+            {
+              "case": "force_R7",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.H3.R1.H1.lean",
+              "sha256": "a441faa849e39220c5691098c1ee28fa0b492943daf860b433cd209dc789d38f"
+            },
+            {
+              "case": "force_R8",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.H3.R1.H3.R1.H1.lean",
+              "sha256": "cfe466a0ca4e58468deaf78b66af569089e006770e117abb6821058c3f2d6bfe"
+            },
+            {
+              "case": "force_R9",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.H1.lean",
+              "sha256": "c9e605a0050cf8357ec09eb5cb8585f67ad86c1b084666bec11227db98c9e876"
+            },
+            {
+              "case": "force_R10",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H1.lean",
+              "sha256": "ec5435d766d1c3c8e527daec693ea3d472f44e5b29a99c0cbec6996acf27c043"
+            },
+            {
+              "case": "force_R11",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.H4.R1.H1.lean",
+              "sha256": "4888b30134674e96c64c21e9f7bf65f9ad0437ac3c8a7acbceb110d7c238590d"
+            },
+            {
+              "case": "force_R12",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H1.lean",
+              "sha256": "95c750d9e7a81189e6e827355f08afaf8da1810304c34f6ea6ccd81645311fa2"
+            },
+            {
+              "case": "force_R13",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H1.lean",
+              "sha256": "fbd26678fc7f383108c0b11c4ec3653e03d7dad5865372175947226e5766527f"
+            },
+            {
+              "case": "force_R14",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H1.lean",
+              "sha256": "e5c44c769e16d92dc1c46544328a3e2196cbd5200ac3815b216d5b3fc88556cd"
+            },
+            {
+              "case": "force_R15",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H1.lean",
+              "sha256": "93994a5d247e84336e19cbff3b054247f8fdf4a4c91d737ccf3cb17f748088d3"
+            },
+            {
+              "case": "force_R16",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H1.lean",
+              "sha256": "5498ed56f4750e049327be6c89015496e87bd0754957f5ef8f3bd85a80024b31"
+            },
+            {
+              "case": "force_R17",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H1.lean",
+              "sha256": "692b019b12f547915dc2e6731c87e79cd58dca02fcd32beee84a84fbe3c9d452"
+            },
+            {
+              "case": "force_R18",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H1.lean",
+              "sha256": "8e754e09232aecd87556a0e475829e0858005a28fb33fe192b4414e509d98dcd"
+            },
+            {
+              "case": "force_R20",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.H1.lean",
+              "sha256": "48e67f802a507fafbc2c147a4dffa9c15ac5a81c88199840cb58a82c4c92b097"
+            },
+            {
+              "case": "force_R21",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H4.R1.H2.R1.H1.lean",
+              "sha256": "c172e9328d4ad40524b6ea9171b4d79bcd29d6acbb46ed546c29a2ba48a69097"
+            },
+            {
+              "case": "force_R24",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H3.R1.H1.lean",
+              "sha256": "c09b1112ccb34102cece302fafc12934cfbbb7df93488327f84903e33d151c78"
+            },
+            {
+              "case": "force_R25",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H3.R1.H3.R1.H1.lean",
+              "sha256": "0eaea11c52b89512ea495111721cd1277976ff07794987040c55371b50a5149e"
+            },
+            {
+              "case": "force_R26",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.H1.lean",
+              "sha256": "5547e8666987b434307510352d9d40fc5193fbac5ddc3c99d35856c58d30dfe4"
+            },
+            {
+              "case": "force_R27",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H1.lean",
+              "sha256": "b715cf5d5a454beae23d6f79708f5be81f5bf18f2f3ea4154dc21b17126a42cf"
+            },
+            {
+              "case": "force_R28",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.H1.lean",
+              "sha256": "f4cc8ca7c7cc161cc239bc08173e73ecb32129fa2cd5f5f40849ce86e7ce7433"
+            },
+            {
+              "case": "force_R29",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H4.R1.H1.lean",
+              "sha256": "dcb2536434263352cace6e5784b1fe912ec432d49c82ea27cd896c6705b2ed34"
+            },
+            {
+              "case": "force_R30",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H1.lean",
+              "sha256": "84f70061d8eaaedb3b693dca3b9b0830430da28ade00272b6d03f733acdce868"
+            },
+            {
+              "case": "force_R31",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H1.lean",
+              "sha256": "9b82fce3f632faec46003aed9d65dcfd2cccc50a7beee0fd17d2cf130f6cd068"
+            },
+            {
+              "case": "force_R32",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H1.lean",
+              "sha256": "0b5051faf2343171a0126786a686f9724b21847199ef4627eace9dc82f263004"
+            },
+            {
+              "case": "force_R33",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H1.lean",
+              "sha256": "4bf9785948616d47b944b572779a961af35f9b2ef219de18a3b2c8524d14f3ca"
+            },
+            {
+              "case": "force_R34",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H1.lean",
+              "sha256": "f341f03a36ca2b4c792a0317a6aea5ac950273857cc7ad8d1ba8e44d3bf83214"
+            },
+            {
+              "case": "force_R35",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.H1.lean",
+              "sha256": "cc48ccfffc897cd117b83f7e50ae8b1174b0caccb4ed09fb638a269d91ca20d1"
+            },
+            {
+              "case": "force_R36",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.H3.R1.H1.lean",
+              "sha256": "42704b9e34e6975f3f590c60cc152c49f2e2f71573d284a26ebd30cd8faab401"
+            },
+            {
+              "case": "force_R37",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H4.R1.H1.lean",
+              "sha256": "599acbee906106486c054cad595f1507680ea139531ab9112ceee414e7a5f5db"
+            },
+            {
+              "case": "leaf_H0",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H2.lean",
+              "sha256": "670a9d8b65feba0ac7ffbbf66176b1e80e348100792da09d885f03c698db4afe"
+            },
+            {
+              "case": "leaf_H1",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H2.lean",
+              "sha256": "59efcf23a82b865abbd0765668595c0e07163056d05de2c674f54b3925ad7097"
+            },
+            {
+              "case": "leaf_H2",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.H2.lean",
+              "sha256": "e3ad5b1d42222b44382afd2a782a9279ee430d5654105b0677ae0e708d3aa6db"
+            },
+            {
+              "case": "leaf_H3",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.lean",
+              "sha256": "c05cb4ddd805397e553fa52f9333e6278e6f327624b335e22a61484042c7167e"
+            },
+            {
+              "case": "leaf_H4",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.H3.R1.H3.R1.H2.lean",
+              "sha256": "bb5d855f02c02b70b3b2885cf1ba9714dedfb9cd9d831232101f70484c45e745"
+            },
+            {
+              "case": "leaf_H5",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.H3.R1.H3.R1.H3.lean",
+              "sha256": "290cb0c4b4aac200853b3f00ff600b67e1282b77943023505b0475814f6d3868"
+            },
+            {
+              "case": "leaf_H6",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.H3.R1.H4.lean",
+              "sha256": "707f10dc47036335d5e7d174e57fb6987a81c98f40f97450061035acd2f5fde0"
+            },
+            {
+              "case": "leaf_H7",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.H4.lean",
+              "sha256": "0b237e514830e9c869bdd268d9754746f6c3209318493250345e11686773806a"
+            },
+            {
+              "case": "leaf_H8",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.H2.lean",
+              "sha256": "08e809d63f518a5ffc4a153fc4b644e2d17d90c254459dd1a094acc66bebeefa"
+            },
+            {
+              "case": "leaf_H9",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.lean",
+              "sha256": "8830bc422bdb5b71c7802e11fd1565c522cdef54227a5adca9897ca7d3de9fa5"
+            },
+            {
+              "case": "leaf_H10",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H3.lean",
+              "sha256": "f0f459016211a0d968c891d63fd71308285f52e467a04940ff052a928143f8d2"
+            },
+            {
+              "case": "leaf_H11",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.H4.R1.H2.lean",
+              "sha256": "4eb5899e83a053b577008e375eb6a62df06d93739428ca752482018d010f4554"
+            },
+            {
+              "case": "leaf_H12",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.H4.R1.H3.lean",
+              "sha256": "a678396485e69a871d4381b0db720ccb2c1a773128d29c759967d6adcd06ad30"
+            },
+            {
+              "case": "leaf_H13",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H2.lean",
+              "sha256": "fd09b37b29d05eab7b1d8de643701878aba946fed9285038d91991e4a49372c7"
+            },
+            {
+              "case": "leaf_H14",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H2.lean",
+              "sha256": "8f31d461d4d7071e470959a3daafbc9a95805fbee6741a023fc7891782fdb11f"
+            },
+            {
+              "case": "leaf_H15",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H2.R1.H1.lean",
+              "sha256": "1df5a4e2f52fc047c0f99f8048aca401884b0744ec7f6c95809eaca3f058f9f4"
+            },
+            {
+              "case": "leaf_H16",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H2.R1.H2.lean",
+              "sha256": "5f21f339145703779394ac633e246cc7803f4def4e066be99beddfc1c5602b90"
+            },
+            {
+              "case": "leaf_H17",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.lean",
+              "sha256": "7e5da916737813bd5b3f844e65df15494e11ccf7a609eef6eea34d9e5e329939"
+            },
+            {
+              "case": "leaf_H18",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H3.lean",
+              "sha256": "0c4dc6b79050bf99f62f868c98609cda317498eb8663f38b069ae23e4e66d710"
+            },
+            {
+              "case": "leaf_H19",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H4.lean",
+              "sha256": "5c7ecd420157aac8c00f569c5edab6f4dd2b6601996123d90d121fa262e3b83f"
+            },
+            {
+              "case": "leaf_H20",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H4.lean",
+              "sha256": "4cfee99138a059dccf2d3d4393205789f52181098ee31fbd02a46592cfabaf5e"
+            },
+            {
+              "case": "leaf_H21",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H3.R1.H1.lean",
+              "sha256": "d5efc0dd21a26e51c22b56c2c432661d5e2abf7d17cdc2e7047d37f515f839ac"
+            },
+            {
+              "case": "leaf_H22",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.H2.lean",
+              "sha256": "84f3fd2995b13b2f7bbdc64eb8f41ec5f60e8410e8ceea8f6db5f89d081aa056"
+            },
+            {
+              "case": "leaf_H23",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.H3.lean",
+              "sha256": "ff441c6d54b79768b801052f5b02df9da407f9132703ec40b9ecf7ac8cb9b5d0"
+            },
+            {
+              "case": "leaf_H24",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H4.R1.H1.lean",
+              "sha256": "b37749b9762aa2fe1888d59ee5c600437b6b2f09767c284a6ee44c57cb1c7461"
+            },
+            {
+              "case": "leaf_H25",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H4.R1.H2.R1.H2.lean",
+              "sha256": "55cce9173820d965810cb13181c5cb78b2b4a16f725601a6dad74a6e74775e76"
+            },
+            {
+              "case": "leaf_H26",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H4.R1.H2.R1.H3.lean",
+              "sha256": "c3c22f3976c8297fb0a465e1f051de64dfa1065c914c5c236ea100b304089b2f"
+            },
+            {
+              "case": "leaf_H27",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H4.R1.H3.lean",
+              "sha256": "c32fc145131773ad539fa06427da632e2677ce7fb6cf2b943a3b91d19a81edb0"
+            },
+            {
+              "case": "leaf_H28",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H4.lean",
+              "sha256": "0954e6484dedc8d649f61a0d669801d61d7f0688fec83a35f34d20afdb6c7046"
+            },
+            {
+              "case": "leaf_H29",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H3.lean",
+              "sha256": "eeffb93c568114ee2f5ab51ebd319977cf26e60c92aee9df284d418baa867ad9"
+            },
+            {
+              "case": "leaf_H30",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H3.R1.H2.lean",
+              "sha256": "ce34132eebb02f7270e4b753a92a0d65d418d6eb543b5487dceb216d85e305b2"
+            },
+            {
+              "case": "leaf_H31",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H3.R1.H3.R1.H2.lean",
+              "sha256": "13dab250ad8f3bdc01783c1715f595c1eac1ab9000af4bcbbdf620ab499b179b"
+            },
+            {
+              "case": "leaf_H32",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H3.R1.H3.R1.H3.lean",
+              "sha256": "fabdce30982d0ff6356466e2ab5168efd204bd0cad2a32986d6350aa05d2f975"
+            },
+            {
+              "case": "leaf_H33",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.H2.lean",
+              "sha256": "3511d5383f723474ab0ded82905d06bed449cb236dd209380f86aea63a866086"
+            },
+            {
+              "case": "leaf_H34",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.H2.lean",
+              "sha256": "f12fcec0d49511850f52bf11251b8b39d005f4ba31cfaaff50d5e527d7d01aac"
+            },
+            {
+              "case": "leaf_H35",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.H3.lean",
+              "sha256": "ccb2f052ffa726c5c3a72b4a072e4e88d8a9c069ef6db0347a048634a386233d"
+            },
+            {
+              "case": "leaf_H36",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.H4.lean",
+              "sha256": "8bd612f26722786192be61157eaa0b0f8a669d2e4ca2f48c786b433fdff63518"
+            },
+            {
+              "case": "leaf_H37",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H3.lean",
+              "sha256": "3ef7de071dc4409af35f373655aa43a6a6fc165b744a30bd1da7c536ca7e5812"
+            },
+            {
+              "case": "leaf_H38",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H4.R1.H2.lean",
+              "sha256": "ae704f56a09c57881e3b0c55180f09740c1b6fe6ee207417579eae9c1737ef2c"
+            },
+            {
+              "case": "leaf_H39",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H4.R1.H3.lean",
+              "sha256": "1efae7d2d1343ee50302d68e5b087075a83727e97cf9efb45b58339bdd51862b"
+            },
+            {
+              "case": "leaf_H40",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H2.lean",
+              "sha256": "b7a0c7a2d01b866724c33dc9893162d0a98e5fc5efab6a3a2a5b22ca4b952d64"
+            },
+            {
+              "case": "leaf_H41",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H2.lean",
+              "sha256": "16b045671892c03341f34cfa92dc5fb10a1614c5bf198a8b69707605841bb09a"
+            },
+            {
+              "case": "leaf_H42",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.H2.lean",
+              "sha256": "235073cd4882dda860dff7509b8dc3cb8a7a2ca60dfff16fbfb0a0dbd3bc555f"
+            },
+            {
+              "case": "leaf_H43",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.H3.R1.H2.lean",
+              "sha256": "cf65226f919f6ba3751152d8be48769d0b10cb48c044451089eedfe2170cf814"
+            },
+            {
+              "case": "leaf_H44",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.H3.R1.H3.lean",
+              "sha256": "2ede656c860baf3e1f28f1748f72144bd488d183d60d71679782118e0d24d277"
+            },
+            {
+              "case": "leaf_H45",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.H4.lean",
+              "sha256": "f25959799d123330ee44154ef930ac4216bc0983ddeb2653d94ac3960bb4b718"
+            },
+            {
+              "case": "leaf_H46",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H3.lean",
+              "sha256": "2fb2efff2535050c0fec674ac3aa1c91d6b44c8f9ea4e4848ec3691087787d40"
+            },
+            {
+              "case": "leaf_H47",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H4.lean",
+              "sha256": "0046125263eaa91269a6b2ea78899e1a9e12266e5f2442b25a07145a72b69f99"
+            },
+            {
+              "case": "leaf_H48",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H4.lean",
+              "sha256": "a68cd98b89bf74d3ee4d051f3f3e8574c099a83c6aaabccf048035fae5676097"
+            },
+            {
+              "case": "leaf_H49",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H4.lean",
+              "sha256": "de5b9c8d4ec55cbd62a35ed7e8cceb9b57f92a48af18afa343fe940d3f5ad69d"
+            },
+            {
+              "case": "leaf_H50",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H3.lean",
+              "sha256": "bd6c415ed8c0082a270262d5ec1e3f10b802409c5a0a796a580f1426a20073ae"
+            },
+            {
+              "case": "leaf_H51",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H4.R1.H2.lean",
+              "sha256": "e3d61281fe4f4cfdc021fbdb0cc3b1c7d42ae7fbf2616d1196e9fb2774580952"
+            },
+            {
+              "case": "leaf_H52",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H4.R1.H3.lean",
+              "sha256": "21ed96c9595e2488f74712cf271c43eaa27545f83a0f5cec4323149821661784"
+            },
+            {
+              "case": "leaf_H53",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H3.lean",
+              "sha256": "9a563048bd86e9909d490031dd1520812a00c8de266042070dc1a39cbef2509d"
+            },
+            {
+              "case": "leaf_H54",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H3.lean",
+              "sha256": "edc42ed6737f12176a3d8560839b7f631ff4e1907a324b1d7eb44a36750117db"
+            }
+          ]
+        }
+      },
+      "steps": [
+        {
+          "name": "Read pinned public project checker",
+          "uses": "actions/checkout@v4",
+          "with": {
+            "repository": "lefttosolve2/open-math-agents",
+            "ref": "1d213f09ff9703da79f5b96896fd87d1795c032d",
+            "persist-credentials": false,
+            "fetch-depth": 1,
+            "sparse-checkout": "tools\ndata\nreductions\nstatements\n"
+          }
+        },
+        {
+          "name": "Read hash-pinned canonical reductions and matrix submission",
+          "run": "set -euo pipefail\nmkdir -p proofs reductions diagnostics\ngit fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$HELPER_COMMIT\"\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/proof-commit.txt\nsha256sum tools/check.sh tools/lint.py > diagnostics/checker-hashes-before.txt\npython3 -I - <<'READ'\nfrom pathlib import Path\nimport hashlib,json,os,subprocess\ncanonical = {'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.lean': 'f2dd7c5ecba3798fc6016b2c1c6ca1e34a190843327d304eb7f0947d1f72e4e4', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.lean': 'b95e8c870681c36c3bdc02426e0a5dd26cecd864deb4005168614bfa2c720c3e', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.lean': '6d3f07229c47578bfb88a4ce8442cdc06dfe8ff3a59f01c4b94a2ed1b67c90aa', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.lean': '4850e64f17a1a3b5b8c3bda75a53d606faf3f41cc5159e8937d54639220fc30e', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.lean': '6711cecbc8d4cc323f3353f80fa11519b29b7aa237061b8739d031d6722a3808', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.lean': '61a39ca3237f1179d5dba38d7afcba87e8ecf13ad314f24c03c0a8c80b5ea769', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.lean': '5f172dc4f07755b3eb8d6de6f3dee834b00eb7063b933eaf2055a132108e06b4', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.H3.R1.lean': '3b510d10cdcdc05da8f500cfcb8a50e478cfddd096cf8346246ae0611dee8607', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H2.R1.H3.R1.H3.R1.H3.R1.lean': '590900690c56a232f8021e204448fedfed3f90be76feec2f790fd6341f612862', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.lean': '5e09cd43f9ad2b0a8fbe75645fcebcc51086d8cb18e22a1becb573aaed49bf5e', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.lean': 'a9e4c06df9b7230a942c7a7859259a1065c9d9665cd4102e0d74c29dbd4e0324', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H3.R1.H4.R1.lean': 'b7acc631f238c1db737ff8f84f634d27178184a8549be35a835fa3e85159b098', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.lean': '4945d46429f856996093e4ec7c67aaf2d1724ad9f1532fd849ee3a6bc468da3d', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.lean': '3161e5c6c515b9124f640c934d57a2769b88be403678b529fd160722cd64f2dd', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.lean': '964b34a52282b4bc954f25e5150a219f32198146deecc8baf9bc9d39a61e8500', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.lean': 'a05b8b940747b02250b7557a98f36f542a11e9dbf5d083ec21d2eafa69f0bdbf', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.lean': '91338989f478f41c41e37e859c37dde7136357dcbe5dc7d24fafe94edbb77bfc', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.lean': 'ff798e9f06dcdb82903300e090c8825b7ccebdb692505cd462010b5d461fab48', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.lean': 'e9ec94f6eaf757ae9a8157d11a078fd40a35fa59db001cef885510cc57ec233b', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H2.R1.lean': 'e9284eafab3e8fccb876c15c7ee690157e746668507361f5a044bc79bbe815e2', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.lean': '3890875a273fc7c00c0eadcca5a996e8c79b550f4b5a62060c5cfd934ea2c507', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H4.R1.H2.R1.lean': 'b2198af94be3a9eb1b1d113967e7e42e313a0685d11ae564ed723531a0d7708d', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H3.R1.lean': 'bdd8f2c3aba9e8698213ca3549b55e22c29881c659eb893636d35d070a008982', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H4.R1.lean': '06fb9654c9bfffa3661e098e6c7af6945de48e89b29b8d5de5d6aabb63495dfe', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H3.R1.lean': '10c5e3773dbd2297729726268fb7ffde79dc60b58a47bc410c43f9fd5d47ab8f', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H3.R1.H3.R1.lean': '2be7eac2816b3d14d1fd550898ba79670e72acc649ebbd2f68871476c502e9eb', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.lean': 'c66836b1b112a0d9a56768ddf47dc2347b6616f37676e5fc33484f47a31476eb', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.lean': 'dfc48a6b0959570992f0dea861406b69bc84a1d215a65c5266d8b2216c5b41ad', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.lean': '00a7c41e0c1418b1b089b7a54ee00586649739f44414907f63e78ad693d953ad', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H4.R1.lean': 'ec95eace44d781de55b79f98cdfc392a812e162c0f67ace2f854dacaf166c33c', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.lean': '9a20d62e42124e115a57f3b3db12774e8c7df8d2d2e97b4d8d44a12ec36925f4', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.lean': '0fa68c927cfe70d06bcb26e45a45703b76545addcca3332b38cacbfb638ee273', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.lean': 'fead5ad12918c055816401a6f9f1899428d31a8f1cb8bea793bc49259ad09b84', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.lean': 'c5c2aab7bff462553f91277a6b798ad219efed78595f322ba25b9f83ab6746c0', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.lean': '7c4f9d00e5954b9ac003a9b808e1fac6213c04ac9789f2089a1d678f303a612c', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.lean': 'e00d1902b21d44276c3ed9aa6f316da791f9f8e2b97fb55a0328e81298ca4caa', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H2.R1.H3.R1.H3.R1.H2.R1.H3.R1.lean': '973e23f8a5cc0f2cdf702648499bdfa99968b531cb7fadd75cc73d3130987915', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H3.R1.H2.R1.H4.R1.lean': '3e1207c9d47e9a2eaf348988ac49a9e73ad65a935652e139d04a3ac6d3e184c6', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.lean': '0eaf3c7e5457fa5066d1aa4dcdc47c3ba8e56b8b1009fea166d17540309fddbf'}\nwanted = dict(canonical)\nnames = os.environ.get('CHECK_FILES', '').split()\nassert len(names) <= 1\nif names:\n    name = names[0]\n    expected = os.environ['CHECK_SHA256']\n    assert len(expected) == 64 and all(c in '0123456789abcdef' for c in expected)\n    assert name.startswith(('reductions/', 'proofs/')) and name.endswith('.lean')\n    assert '..' not in name\n    if name in canonical:\n        assert canonical[name] == expected\n    wanted[name] = expected\nfor name, expected in wanted.items():\n    data = subprocess.check_output(['git','show','FETCH_HEAD:'+name])\n    assert hashlib.sha256(data).hexdigest() == expected, name\n    Path(name).write_bytes(data)\nPath('diagnostics/source-hashes.json').write_text(json.dumps(wanted,indent=2))\nREAD\n"
+        },
+        {
+          "name": "Prepare pinned formal-conjectures",
+          "run": "set -euo pipefail\nsudo mkdir -p /mnt/oma\nsudo chown \"$(id -u):$(id -g)\" /mnt/oma\ngit init -q \"$OMA_FC\"\ngit -C \"$OMA_FC\" remote add origin https://github.com/google-deepmind/formal-conjectures\ngit -C \"$OMA_FC\" fetch -q --depth 1 origin \"$FC_COMMIT\"\ngit -C \"$OMA_FC\" checkout -q FETCH_HEAD\ntest \"$(cat \"$OMA_FC/lean-toolchain\")\" = leanprover/lean4:v4.33.1\n"
+        },
+        {
+          "name": "Restore existing fork cache if present",
+          "uses": "actions/cache/restore@v4",
+          "id": "cache",
+          "with": {
+            "path": "/mnt/oma/elan\n/mnt/oma/fc/.lake\n",
+            "key": "lean-mnt-v1-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Download pinned Lean and Mathlib on GitHub runner",
+          "env": {
+            "CACHE_HIT": "${{ steps.cache.outputs.cache-hit }}"
+          },
+          "run": "set -euo pipefail\necho \"$ELAN_HOME/bin\" >> \"$GITHUB_PATH\"\nretry() { for attempt in 1 2 3 4; do \"$@\" && return 0; echo \"setup attempt $attempt failed\"; sleep $((attempt * 20)); done; return 1; }\nif [ \"$CACHE_HIT\" != true ]; then\n  if [ ! -x \"$ELAN_HOME/bin/lake\" ]; then\n    retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o \"$RUNNER_TEMP/elan-init.sh\"\n    retry sh \"$RUNNER_TEMP/elan-init.sh\" -y --default-toolchain none\n  fi\n  cd \"$OMA_FC\"\n  retry \"$ELAN_HOME/bin/lake\" exe cache get\nfi\ncd \"$OMA_FC\"\n\"$ELAN_HOME/bin/lean\" --version\ndf -h / /mnt\nfree -m\n"
+        },
+        {
+          "name": "Restore previously compiled canonical imports",
+          "id": "imports_cache",
+          "uses": "actions/cache/restore@v4",
+          "with": {
+            "path": "/mnt/oma/fc/.lake/build",
+            "key": "oma-class-one-r2-all-imports-8b8985950be408b3d7bff3d4fcb5a7685a5973441d99a793e0dd7c1bc6c31d55-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Run unmodified official project checker",
+          "run": "set -euo pipefail\nexport PATH=\"$ELAN_HOME/bin:$PATH\"\nsha256sum --check diagnostics/checker-hashes-before.txt\npython3 -I - <<'CHECK'\nfrom pathlib import Path\nimport json,os,subprocess,sys\nnames=os.environ['CHECK_FILES'].split()\nassert len(names)==1\nname=names[0]\nout='diagnostics/verdict.json'\nresult=subprocess.run(['/usr/bin/time','-v','bash','tools/check.sh',name,out])\nif not Path(out).exists():\n    print(name+': official checker produced no verdict',flush=True)\n    sys.exit(1)\nverdict=json.loads(Path(out).read_text())\nprint(json.dumps(verdict),flush=True)\nsys.exit(0 if result.returncode==0 and verdict.get('verdict')=='accepted' else 1)\nCHECK\nsha256sum --check diagnostics/checker-hashes-before.txt\n"
+        },
+        {
+          "name": "Upload official verdicts and setup logs",
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "class-one-r2-${{ matrix.case }}",
+            "path": "diagnostics/",
+            "retention-days": 7,
+            "if-no-files-found": "warn"
+          }
+        }
+      ]
+    }
+  }
+}
