@@ -1,0 +1,238 @@
+{
+  "name": "oma-erdos1052-class-one-h17-localized",
+  "run-name": "Check local H17 subdivision with unchanged arithmetic under6GiB",
+  "on": {
+    "push": {
+      "branches": [
+        "oma/diagnostic-erdos1052"
+      ],
+      "paths": [
+        ".github/workflows/oma-erdos1052-class-one-h17-localized.yml"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "oma-erdos1052-class-one-h17-localized",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "prepare-imports": {
+      "name": "Prepare exact H17 canonical imports once",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 60,
+      "env": {
+        "ELAN_HOME": "/mnt/oma/elan",
+        "OMA_FC": "/mnt/oma/fc",
+        "LEAN_NUM_THREADS": "1",
+        "FC_COMMIT": "9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+      },
+      "steps": [
+        {
+          "name": "Read pinned public project checker",
+          "uses": "actions/checkout@v4",
+          "with": {
+            "repository": "lefttosolve2/open-math-agents",
+            "ref": "81a3fb8008e43c420cbd480613f289dbc845415b",
+            "persist-credentials": false,
+            "fetch-depth": 1,
+            "sparse-checkout": "tools\ndata\nreductions\nstatements\n"
+          }
+        },
+        {
+          "name": "Read exact H17 canonical ancestors and five local replacement sources",
+          "run": "set -euo pipefail\nmkdir -p proofs reductions diagnostics\ntest \"${#HELPER_COMMIT}\" = 40\ngit fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$HELPER_COMMIT\"\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/source-commit.txt\npython3 -I - <<'PIN'\nfrom pathlib import Path\nimport hashlib,json,os,re,subprocess\nparents={'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.lean': '788afbea2810a04ac6f1ef1b0c1eb8aacb7dc22057310e6355422bcc942f7271', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.lean': '1818609375f252a5148721bdb6be1f83287c55608cf6b1655c866fd2db8cd60e', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.lean': 'db938a8f01a743c26d9bce37f2dcc9348366e2a905f53cf64882f02231c98716', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.lean': '6e641f7ea1c14b4936014ba3273024c044e5ba56d3abe0eff90f729e6b4518ef', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.lean': '7c7d824d3e16d1aabfba8378f1c9ad49c91321e5cdfcf2f92221226ff99aac9a', 'reductions/Erdos1052.erdos_1052.R1.lean': 'd32512613466869404a92c13482c3df7e30637e52f843218c38d5f8631c901d0'}\nsources={'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.lean': 'e9ec94f6eaf757ae9a8157d11a078fd40a35fa59db001cef885510cc57ec233b', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.lean': 'ff798e9f06dcdb82903300e090c8825b7ccebdb692505cd462010b5d461fab48', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.lean': '91338989f478f41c41e37e859c37dde7136357dcbe5dc7d24fafe94edbb77bfc', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.lean': 'a05b8b940747b02250b7557a98f36f542a11e9dbf5d083ec21d2eafa69f0bdbf', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.lean': '964b34a52282b4bc954f25e5150a219f32198146deecc8baf9bc9d39a61e8500', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.lean': '3161e5c6c515b9124f640c934d57a2769b88be403678b529fd160722cd64f2dd', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.lean': '4945d46429f856996093e4ec7c67aaf2d1724ad9f1532fd849ee3a6bc468da3d', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.lean': '6711cecbc8d4cc323f3353f80fa11519b29b7aa237061b8739d031d6722a3808', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.lean': '4850e64f17a1a3b5b8c3bda75a53d606faf3f41cc5159e8937d54639220fc30e', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.lean': '6d3f07229c47578bfb88a4ce8442cdc06dfe8ff3a59f01c4b94a2ed1b67c90aa', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.lean': 'b95e8c870681c36c3bdc02426e0a5dd26cecd864deb4005168614bfa2c720c3e', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.lean': 'f2dd7c5ecba3798fc6016b2c1c6ca1e34a190843327d304eb7f0947d1f72e4e4', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.lean': '0eaf3c7e5457fa5066d1aa4dcdc47c3ba8e56b8b1009fea166d17540309fddbf', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.lean': 'fd1190ebb6cc5b4197f30b457d866b640c6ac5a00d680c70cc5b61d2bb27356b', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.H1.lean': 'faa564b5922d117140e4a2af9eef2b72f9c150fd56213101da357174bbd0ddba', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.H2.lean': '3d952e14cd4d4749719108d25ddab6cb3c15f9a4947f5e65b94febb9ffa68ded', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.H3.lean': '9e8aafb2da53a4cb0c8c56813d5c90544d7d671594e5e519e18301d24d79474d', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.H4.lean': '1cfa2bf2263428c40201c8ea73494b352e002e1deface76fb7e17c9424c20a36'}\nchecker={'tools/check.sh': '62219ed98f0e0247641baf88bf21b746557592efcfc0602091be46540d04511d', 'tools/lint.py': 'f662e67961ca158b16f54db770677883331650ee17f1b43dd5d6af1187cc5d34'}\nassert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()=='81a3fb8008e43c420cbd480613f289dbc845415b'\nassert subprocess.check_output(['git','rev-parse','HEAD:data/catalog.json'],text=True).strip()=='dfdf3b5d704e110e83e6559721093cfcd7b338d3'\nassert json.loads(Path('data/catalog.json').read_text())['meta']['upstreamCommit']=='9097e2f90e66d2f6244209cb1c07f7120d17ec53'\nfor path,want in {**parents,**checker}.items():\n assert hashlib.sha256(Path(path).read_bytes()).hexdigest()==want,path\nfor path,want in sources.items():\n body=subprocess.check_output(['git','show','FETCH_HEAD:'+path])\n assert hashlib.sha256(body).hexdigest()==want,path\n p=Path(path);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(body)\nmodules={}\nfor directory,lib,prefix in [('reductions','OMAReductions','R_'),('statements','OMAStatements','S_')]:\n for p in sorted(Path(directory).glob('*.lean')):\n  modules[lib+'.'+prefix+re.sub(r'[^A-Za-z0-9]','_',p.stem)]=p\nclosure={}\ndef visit(module):\n if not module.startswith(('OMAReductions.','OMAStatements.')):return\n assert module in modules,module\n if module in closure:return\n p=modules[module];h=hashlib.sha256(p.read_bytes()).hexdigest()\n assert str(p) in {**parents,**sources},('unfrozen canonical import',str(p))\n assert h=={**parents,**sources}[str(p)]\n closure[module]={'path':str(p),'sha256':h}\n for line in p.read_text().splitlines():\n  if line.startswith('import '):\n   for other in line.split()[1:]:visit(other)\nvisit('OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1')\nassert len(closure)==20\nPath('diagnostics/source-pins.json').write_text(json.dumps({'sources':sources,'parents':parents,'checker':checker},indent=2))\nPath('diagnostics/canonical-imports.json').write_text(json.dumps(closure,indent=2))\nprint('Frozen',len(closure),'canonical imports and',len(sources),'submission files',flush=True)\nPIN\nsha256sum tools/check.sh tools/lint.py > diagnostics/checker-before.txt\n"
+        },
+        {
+          "name": "Prepare pinned formal-conjectures",
+          "run": "set -euo pipefail\nsudo mkdir -p /mnt/oma\nsudo chown \"$(id -u):$(id -g)\" /mnt/oma\ngit init -q \"$OMA_FC\"\ngit -C \"$OMA_FC\" remote add origin https://github.com/google-deepmind/formal-conjectures\ngit -C \"$OMA_FC\" fetch -q --depth 1 origin \"$FC_COMMIT\"\ngit -C \"$OMA_FC\" checkout -q FETCH_HEAD\ntest \"$(cat \"$OMA_FC/lean-toolchain\")\" = leanprover/lean4:v4.33.1\n"
+        },
+        {
+          "name": "Restore existing fork cache if present",
+          "uses": "actions/cache/restore@v4",
+          "id": "cache",
+          "with": {
+            "path": "/mnt/oma/elan\n/mnt/oma/fc/.lake\n",
+            "key": "lean-mnt-v1-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Download pinned Lean and Mathlib on GitHub runner",
+          "env": {
+            "CACHE_HIT": "${{ steps.cache.outputs.cache-hit }}"
+          },
+          "run": "set -euo pipefail\necho \"$ELAN_HOME/bin\" >> \"$GITHUB_PATH\"\nretry() { for attempt in 1 2 3 4; do \"$@\" && return 0; echo \"setup attempt $attempt failed\"; sleep $((attempt * 20)); done; return 1; }\nif [ \"$CACHE_HIT\" != true ]; then\n  if [ ! -x \"$ELAN_HOME/bin/lake\" ]; then\n    retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o \"$RUNNER_TEMP/elan-init.sh\"\n    retry sh \"$RUNNER_TEMP/elan-init.sh\" -y --default-toolchain none\n  fi\n  cd \"$OMA_FC\"\n  retry \"$ELAN_HOME/bin/lake\" exe cache get\nfi\ncd \"$OMA_FC\"\n\"$ELAN_HOME/bin/lean\" --version\ndf -h / /mnt\nfree -m\n"
+        },
+        {
+          "name": "Restore previously compiled canonical imports",
+          "id": "imports_cache",
+          "uses": "actions/cache/restore@v4",
+          "with": {
+            "path": "/mnt/oma/fc/.lake/build",
+            "key": "oma-a1-h17-localized-2efadc3e5611fc6f446e66d5c3371796a5d44cba5a210b5ecbcfb7598a5c169f",
+            "restore-keys": "oma-class-one-r2-all-imports-8b8985950be408b3d7bff3d4fcb5a7685a5973441d99a793e0dd7c1bc6c31d55-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Build exact canonical import with visible logs",
+          "id": "imports",
+          "run": "set -euo pipefail\npython3 -I - <<'COPY'\nfrom pathlib import Path\nimport os,re,shutil\nroot=Path(os.environ['GITHUB_WORKSPACE']);fc=Path(os.environ['OMA_FC'])\nfor directory,prefix,library in [('reductions','R_','OMAReductions'),('statements','S_','OMAStatements')]:\n    dest=fc/library;dest.mkdir(exist_ok=True)\n    for source in sorted((root/directory).glob('*.lean')):\n        shutil.copyfile(source,dest/(prefix+re.sub(r'[^A-Za-z0-9]','_',source.stem)+'.lean'))\n    lake=fc/'lakefile.toml';text=lake.read_text()\n    if 'name = \"'+library+'\"' not in text:\n        lake.write_text(text+'\\n[[lean_lib]]\\nname = \"'+library+'\"\\nglobs = [\"'+library+'.+\"]\\n')\nCOPY\ncd \"$OMA_FC\"\n/usr/bin/time -v timeout 1200 lake build OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1 2>&1 | tee \"$GITHUB_WORKSPACE/diagnostics/imports.log\"\n"
+        },
+        {
+          "name": "Cache verified canonical imports for subsequent helper fixes",
+          "if": "steps.imports.outcome == 'success' && steps.imports_cache.outputs.cache-hit != 'true'",
+          "uses": "actions/cache/save@v4",
+          "with": {
+            "path": "/mnt/oma/fc/.lake/build",
+            "key": "oma-a1-h17-localized-2efadc3e5611fc6f446e66d5c3371796a5d44cba5a210b5ecbcfb7598a5c169f"
+          }
+        },
+        {
+          "name": "Upload full-proof verdict",
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "a1-h17-imports",
+            "path": "diagnostics/",
+            "retention-days": 7,
+            "if-no-files-found": "warn"
+          }
+        }
+      ]
+    },
+    "official-check": {
+      "name": "Official H17 check ${{ matrix.case }}",
+      "needs": "prepare-imports",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 90,
+      "env": {
+        "ELAN_HOME": "/mnt/oma/elan",
+        "OMA_FC": "/mnt/oma/fc",
+        "LEAN_NUM_THREADS": "1",
+        "FC_COMMIT": "9097e2f90e66d2f6244209cb1c07f7120d17ec53",
+        "CHECK_META": "${{ toJson(matrix) }}",
+        "CASE_NAME": "${{ matrix.case }}"
+      },
+      "strategy": {
+        "fail-fast": false,
+        "max-parallel": 4,
+        "matrix": {
+          "include": [
+            {
+              "case": "reduction",
+              "file": "reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.lean",
+              "sha256": "fd1190ebb6cc5b4197f30b457d866b640c6ac5a00d680c70cc5b61d2bb27356b",
+              "target": "OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1.H2",
+              "import": "OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1"
+            },
+            {
+              "case": "H1",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.H1.lean",
+              "sha256": "faa564b5922d117140e4a2af9eef2b72f9c150fd56213101da357174bbd0ddba",
+              "target": "OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1.H1",
+              "import": "OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1"
+            },
+            {
+              "case": "H2",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.H2.lean",
+              "sha256": "3d952e14cd4d4749719108d25ddab6cb3c15f9a4947f5e65b94febb9ffa68ded",
+              "target": "OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1.H2",
+              "import": "OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1"
+            },
+            {
+              "case": "H3",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.H3.lean",
+              "sha256": "9e8aafb2da53a4cb0c8c56813d5c90544d7d671594e5e519e18301d24d79474d",
+              "target": "OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1.H3",
+              "import": "OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1"
+            },
+            {
+              "case": "H4",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.H4.lean",
+              "sha256": "1cfa2bf2263428c40201c8ea73494b352e002e1deface76fb7e17c9424c20a36",
+              "target": "OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1.H4",
+              "import": "OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1"
+            }
+          ]
+        }
+      },
+      "steps": [
+        {
+          "name": "Read pinned public project checker",
+          "uses": "actions/checkout@v4",
+          "with": {
+            "repository": "lefttosolve2/open-math-agents",
+            "ref": "81a3fb8008e43c420cbd480613f289dbc845415b",
+            "persist-credentials": false,
+            "fetch-depth": 1,
+            "sparse-checkout": "tools\ndata\nreductions\nstatements\n"
+          }
+        },
+        {
+          "name": "Read exact H17 canonical ancestors and five local replacement sources",
+          "run": "set -euo pipefail\nmkdir -p proofs reductions diagnostics\ntest \"${#HELPER_COMMIT}\" = 40\ngit fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$HELPER_COMMIT\"\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/source-commit.txt\npython3 -I - <<'PIN'\nfrom pathlib import Path\nimport hashlib,json,os,re,subprocess\nparents={'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.lean': '788afbea2810a04ac6f1ef1b0c1eb8aacb7dc22057310e6355422bcc942f7271', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.lean': '1818609375f252a5148721bdb6be1f83287c55608cf6b1655c866fd2db8cd60e', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.lean': 'db938a8f01a743c26d9bce37f2dcc9348366e2a905f53cf64882f02231c98716', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.lean': '6e641f7ea1c14b4936014ba3273024c044e5ba56d3abe0eff90f729e6b4518ef', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.lean': '7c7d824d3e16d1aabfba8378f1c9ad49c91321e5cdfcf2f92221226ff99aac9a', 'reductions/Erdos1052.erdos_1052.R1.lean': 'd32512613466869404a92c13482c3df7e30637e52f843218c38d5f8631c901d0'}\nsources={'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.lean': 'e9ec94f6eaf757ae9a8157d11a078fd40a35fa59db001cef885510cc57ec233b', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.lean': 'ff798e9f06dcdb82903300e090c8825b7ccebdb692505cd462010b5d461fab48', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.lean': '91338989f478f41c41e37e859c37dde7136357dcbe5dc7d24fafe94edbb77bfc', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.lean': 'a05b8b940747b02250b7557a98f36f542a11e9dbf5d083ec21d2eafa69f0bdbf', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.lean': '964b34a52282b4bc954f25e5150a219f32198146deecc8baf9bc9d39a61e8500', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.lean': '3161e5c6c515b9124f640c934d57a2769b88be403678b529fd160722cd64f2dd', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.lean': '4945d46429f856996093e4ec7c67aaf2d1724ad9f1532fd849ee3a6bc468da3d', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.lean': '6711cecbc8d4cc323f3353f80fa11519b29b7aa237061b8739d031d6722a3808', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.lean': '4850e64f17a1a3b5b8c3bda75a53d606faf3f41cc5159e8937d54639220fc30e', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.lean': '6d3f07229c47578bfb88a4ce8442cdc06dfe8ff3a59f01c4b94a2ed1b67c90aa', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.lean': 'b95e8c870681c36c3bdc02426e0a5dd26cecd864deb4005168614bfa2c720c3e', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.lean': 'f2dd7c5ecba3798fc6016b2c1c6ca1e34a190843327d304eb7f0947d1f72e4e4', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.lean': '0eaf3c7e5457fa5066d1aa4dcdc47c3ba8e56b8b1009fea166d17540309fddbf', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.lean': 'fd1190ebb6cc5b4197f30b457d866b640c6ac5a00d680c70cc5b61d2bb27356b', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.H1.lean': 'faa564b5922d117140e4a2af9eef2b72f9c150fd56213101da357174bbd0ddba', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.H2.lean': '3d952e14cd4d4749719108d25ddab6cb3c15f9a4947f5e65b94febb9ffa68ded', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.H3.lean': '9e8aafb2da53a4cb0c8c56813d5c90544d7d671594e5e519e18301d24d79474d', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H1.R3.H3.R2.H2.R1.H3.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.R1.H3.R1.H2.R1.H3.R1.H3.R1.H2.R1.H4.lean': '1cfa2bf2263428c40201c8ea73494b352e002e1deface76fb7e17c9424c20a36'}\nchecker={'tools/check.sh': '62219ed98f0e0247641baf88bf21b746557592efcfc0602091be46540d04511d', 'tools/lint.py': 'f662e67961ca158b16f54db770677883331650ee17f1b43dd5d6af1187cc5d34'}\nassert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()=='81a3fb8008e43c420cbd480613f289dbc845415b'\nassert subprocess.check_output(['git','rev-parse','HEAD:data/catalog.json'],text=True).strip()=='dfdf3b5d704e110e83e6559721093cfcd7b338d3'\nassert json.loads(Path('data/catalog.json').read_text())['meta']['upstreamCommit']=='9097e2f90e66d2f6244209cb1c07f7120d17ec53'\nfor path,want in {**parents,**checker}.items():\n assert hashlib.sha256(Path(path).read_bytes()).hexdigest()==want,path\nfor path,want in sources.items():\n body=subprocess.check_output(['git','show','FETCH_HEAD:'+path])\n assert hashlib.sha256(body).hexdigest()==want,path\n p=Path(path);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(body)\nmodules={}\nfor directory,lib,prefix in [('reductions','OMAReductions','R_'),('statements','OMAStatements','S_')]:\n for p in sorted(Path(directory).glob('*.lean')):\n  modules[lib+'.'+prefix+re.sub(r'[^A-Za-z0-9]','_',p.stem)]=p\nclosure={}\ndef visit(module):\n if not module.startswith(('OMAReductions.','OMAStatements.')):return\n assert module in modules,module\n if module in closure:return\n p=modules[module];h=hashlib.sha256(p.read_bytes()).hexdigest()\n assert str(p) in {**parents,**sources},('unfrozen canonical import',str(p))\n assert h=={**parents,**sources}[str(p)]\n closure[module]={'path':str(p),'sha256':h}\n for line in p.read_text().splitlines():\n  if line.startswith('import '):\n   for other in line.split()[1:]:visit(other)\nvisit('OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1')\nassert len(closure)==20\nPath('diagnostics/source-pins.json').write_text(json.dumps({'sources':sources,'parents':parents,'checker':checker},indent=2))\nPath('diagnostics/canonical-imports.json').write_text(json.dumps(closure,indent=2))\nprint('Frozen',len(closure),'canonical imports and',len(sources),'submission files',flush=True)\nPIN\nsha256sum tools/check.sh tools/lint.py > diagnostics/checker-before.txt\n"
+        },
+        {
+          "name": "Prepare pinned formal-conjectures",
+          "run": "set -euo pipefail\nsudo mkdir -p /mnt/oma\nsudo chown \"$(id -u):$(id -g)\" /mnt/oma\ngit init -q \"$OMA_FC\"\ngit -C \"$OMA_FC\" remote add origin https://github.com/google-deepmind/formal-conjectures\ngit -C \"$OMA_FC\" fetch -q --depth 1 origin \"$FC_COMMIT\"\ngit -C \"$OMA_FC\" checkout -q FETCH_HEAD\ntest \"$(cat \"$OMA_FC/lean-toolchain\")\" = leanprover/lean4:v4.33.1\n"
+        },
+        {
+          "name": "Restore existing fork cache if present",
+          "uses": "actions/cache/restore@v4",
+          "id": "cache",
+          "with": {
+            "path": "/mnt/oma/elan\n/mnt/oma/fc/.lake\n",
+            "key": "lean-mnt-v1-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Download pinned Lean and Mathlib on GitHub runner",
+          "env": {
+            "CACHE_HIT": "${{ steps.cache.outputs.cache-hit }}"
+          },
+          "run": "set -euo pipefail\necho \"$ELAN_HOME/bin\" >> \"$GITHUB_PATH\"\nretry() { for attempt in 1 2 3 4; do \"$@\" && return 0; echo \"setup attempt $attempt failed\"; sleep $((attempt * 20)); done; return 1; }\nif [ \"$CACHE_HIT\" != true ]; then\n  if [ ! -x \"$ELAN_HOME/bin/lake\" ]; then\n    retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o \"$RUNNER_TEMP/elan-init.sh\"\n    retry sh \"$RUNNER_TEMP/elan-init.sh\" -y --default-toolchain none\n  fi\n  cd \"$OMA_FC\"\n  retry \"$ELAN_HOME/bin/lake\" exe cache get\nfi\ncd \"$OMA_FC\"\n\"$ELAN_HOME/bin/lean\" --version\ndf -h / /mnt\nfree -m\n"
+        },
+        {
+          "name": "Restore previously compiled canonical imports",
+          "id": "imports_cache",
+          "uses": "actions/cache/restore@v4",
+          "with": {
+            "path": "/mnt/oma/fc/.lake/build",
+            "key": "oma-a1-h17-localized-2efadc3e5611fc6f446e66d5c3371796a5d44cba5a210b5ecbcfb7598a5c169f",
+            "restore-keys": "oma-class-one-r2-all-imports-8b8985950be408b3d7bff3d4fcb5a7685a5973441d99a793e0dd7c1bc6c31d55-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Build exact canonical import with visible logs",
+          "id": "imports",
+          "run": "set -euo pipefail\npython3 -I - <<'COPY'\nfrom pathlib import Path\nimport os,re,shutil\nroot=Path(os.environ['GITHUB_WORKSPACE']);fc=Path(os.environ['OMA_FC'])\nfor directory,prefix,library in [('reductions','R_','OMAReductions'),('statements','S_','OMAStatements')]:\n    dest=fc/library;dest.mkdir(exist_ok=True)\n    for source in sorted((root/directory).glob('*.lean')):\n        shutil.copyfile(source,dest/(prefix+re.sub(r'[^A-Za-z0-9]','_',source.stem)+'.lean'))\n    lake=fc/'lakefile.toml';text=lake.read_text()\n    if 'name = \"'+library+'\"' not in text:\n        lake.write_text(text+'\\n[[lean_lib]]\\nname = \"'+library+'\"\\nglobs = [\"'+library+'.+\"]\\n')\nCOPY\ncd \"$OMA_FC\"\n/usr/bin/time -v timeout 1200 lake build OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H1_R3_H3_R2_H2_R1_H3_R1_H2_R1_H2_R1_H4_R1_H2_R1_H2_R1_H3_R1_H2_R1_H3_R1_H3_R1_H2_R1 2>&1 | tee \"$GITHUB_WORKSPACE/diagnostics/imports.log\"\n"
+        },
+        {
+          "name": "Check the exact selected target under6GiB with unmodified checker",
+          "run": "set -euo pipefail\nexport PATH=\"$ELAN_HOME/bin:$PATH\"\nsha256sum --check diagnostics/checker-before.txt\nsudo -n true\ncommand -v systemd-run\ntest -f /sys/fs/cgroup/cgroup.controllers\ngrep -q memory /sys/fs/cgroup/cgroup.controllers\npython3 -I - <<'SCRIPT'\nfrom pathlib import Path\nPath('diagnostics/check-first-layer.py').write_text('from pathlib import Path\\nimport json,re,subprocess,sys,os\\nos.chdir(sys.argv[1])\\nline=next(x for x in Path(\\'/proc/self/cgroup\\').read_text().splitlines()if x.startswith(\\'0:\\'))\\ncg=Path(\\'/sys/fs/cgroup\\')/line.split(\\':\\',2)[2].lstrip(\\'/\\')\\nassert (cg/\\'memory.max\\').read_text().strip()==\\'6442450944\\'\\nassert (cg/\\'memory.swap.max\\').read_text().strip()==\\'0\\'\\ndef snapshot(label):\\n data={k:(cg/k).read_text().strip()for k in (\\'memory.max\\',\\'memory.swap.max\\',\\'memory.current\\',\\'memory.peak\\',\\'memory.events\\')if(cg/k).exists()}\\n Path(\\'diagnostics/\\'+label+\\'-memory.json\\').write_text(json.dumps(data,indent=2))\\n return data\\nsnapshot(\\'before\\')\\nprint(\\'Verified6GiB and zero swap before official checks; canonical reductions were import-warmed\\',flush=True)\\nfiles=[json.loads(os.environ[\\'CHECK_META\\'])]\\nallowed={\\'propext\\',\\'Classical.choice\\',\\'Quot.sound\\'}\\nok=True\\nfor i,item in enumerate(files):\\n out=f\\'diagnostics/verdict-{i}.json\\'\\n r=subprocess.run([\\'/usr/bin/time\\',\\'-v\\',\\'bash\\',\\'tools/check.sh\\',item[\\'file\\'],out])\\n if not Path(out).exists():\\n  print(item[\\'file\\']+\\': no verdict\\',flush=True);ok=False;continue\\n d=json.loads(Path(out).read_text());print(json.dumps(d),flush=True)\\n hits=re.findall(r\"\\'([^\\']+)\\' depends on axioms: \\\\[([^\\\\]]*)\\\\]\",d.get(\\'log\\',\\'\\'))\\n values=[v for n,v in hits if n==d.get(\\'theorem\\')]\\n ax=bool(values) and all({x.strip() for x in v.split(\\',\\') if x.strip()}<=allowed for v in values)\\n good=r.returncode==0 and d.get(\\'verdict\\')==\\'accepted\\' and ax and d.get(\\'target\\')==item[\\'target\\'] and d.get(\\'imports\\')==item[\\'import\\']\\n ok &= good\\n print(json.dumps({\\'file\\':item[\\'file\\'],\\'accepted_exact_target\\':good,\\'allowed_axioms\\':ax}),flush=True)\\nsubprocess.run([\\'sha256sum\\',\\'--check\\',\\'diagnostics/checker-before.txt\\'],check=True)\\nafter=snapshot(\\'final\\')\\nevents=dict(line.split()for line in after[\\'memory.events\\'].splitlines())\\nok &= int(events.get(\\'oom_kill\\',\\'0\\'))==0\\nPath(\\'diagnostics/first-layer-summary.json\\').write_text(json.dumps({\\'accepted\\':ok,\\'memory_limit\\':6442450944,\\'memory\\':after},indent=2))\\nsys.exit(0 if ok else 1)')\nSCRIPT\nset +e\nsudo -n systemd-run --quiet --scope --unit=\"oma-a1-h17-${CASE_NAME}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.scope\"  -p MemoryMax=6G -p MemorySwapMax=0 --uid=\"$(id -u)\" --gid=\"$(id -g)\" --  /usr/bin/env ELAN_HOME=\"$ELAN_HOME\" OMA_FC=\"$OMA_FC\" PATH=\"$PATH\" LEAN_NUM_THREADS=1 CHECK_META=\"$CHECK_META\"  /usr/bin/python3 -I \"$PWD/diagnostics/check-first-layer.py\" \"$PWD\" > diagnostics/first-layer-scope.log 2>&1\nrc=$?\nset -e\ncat diagnostics/first-layer-scope.log\nsha256sum --check diagnostics/checker-before.txt\nexit \"$rc\"\n"
+        },
+        {
+          "name": "Collect official verdicts",
+          "if": "always()",
+          "run": "python3 -I - <<'READ'\nfrom pathlib import Path\nimport json\nvalues=[json.loads(p.read_text()) for p in sorted(Path('diagnostics').glob('verdict-*.json'))]\nPath('diagnostics/all-verdicts.json').write_text(json.dumps(values,indent=2))\nprint(json.dumps([{k:v.get(k) for k in ['file','verdict','reason']} for v in values]))\nREAD\n"
+        },
+        {
+          "name": "Upload full-proof verdict",
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "a1-h17-${{ matrix.case }}",
+            "path": "diagnostics/",
+            "retention-days": 7,
+            "if-no-files-found": "warn"
+          }
+        }
+      ]
+    }
+  },
+  "env": {
+    "HELPER_COMMIT": "7c16ed2922699b73a39c31e17463a5733b0841d9"
+  }
+}
