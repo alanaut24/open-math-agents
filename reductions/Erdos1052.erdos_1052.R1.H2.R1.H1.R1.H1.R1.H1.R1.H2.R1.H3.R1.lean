@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 33650)
-Total output lines: 2429
-
 import OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1
 
 namespace OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H3_R1
@@ -942,7 +939,786 @@ theorem cert_151413703311361 : Nat.Prime 151413703311361 := by
     reduce_mod_char
   · have e : 151413703311361 - 1 = [2 ^ 30, 3 ^ 1, 5 ^ 1, 7 ^ 1, 17 ^ 1, 79 ^ 1].prod := by norm_num
     rw [e] at hd
-    obtain ⟨x, hx, hqx⟩ := (Prime.dvd…11650 tokens truncated…od 151413703311361) ^ 2 ^ 2 = ((16 : ℕ) : ZMod 151413703311361) := by
+    obtain ⟨x, hx, hqx⟩ := (Prime.dvd_prod_iff hq.prime).mp hd
+    simp only [List.mem_cons, List.mem_nil_iff, or_false] at hx
+    rcases hx with rfl | rfl | rfl | rfl | rfl | rfl
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (151413703311361 - 1) / 2 = 75706851655680 from by norm_num]
+      have h2 : (33 : ZMod 151413703311361) ^ 75706851655680 = ((151413703311360 : ℕ) : ZMod 151413703311361) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (151413703311361 - 1) / 3 = 50471234437120 from by norm_num]
+      have h2 : (33 : ZMod 151413703311361) ^ 50471234437120 = ((131986062678402 : ℕ) : ZMod 151413703311361) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (151413703311361 - 1) / 5 = 30282740662272 from by norm_num]
+      have h2 : (33 : ZMod 151413703311361) ^ 30282740662272 = ((22352082704716 : ℕ) : ZMod 151413703311361) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (151413703311361 - 1) / 7 = 21630529044480 from by norm_num]
+      have h2 : (33 : ZMod 151413703311361) ^ 21630529044480 = ((70369557975742 : ℕ) : ZMod 151413703311361) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (151413703311361 - 1) / 17 = 8906688430080 from by norm_num]
+      have h2 : (33 : ZMod 151413703311361) ^ 8906688430080 = ((137253377574387 : ℕ) : ZMod 151413703311361) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (151413703311361 - 1) / 79 = 1916629155840 from by norm_num]
+      have h2 : (33 : ZMod 151413703311361) ^ 1916629155840 = ((146333068850969 : ℕ) : ZMod 151413703311361) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+
+theorem cert_640126220763137 : Nat.Prime 640126220763137 := by
+  refine lucas_primality 640126220763137 (3 : ZMod 640126220763137) ?_ (fun q hq hd => ?_)
+  · rw [show 640126220763137 - 1 = 640126220763136 from by norm_num]
+    reduce_mod_char
+  · have e : 640126220763137 - 1 = [2 ^ 32, 103 ^ 1, 1447 ^ 1].prod := by norm_num
+    rw [e] at hd
+    obtain ⟨x, hx, hqx⟩ := (Prime.dvd_prod_iff hq.prime).mp hd
+    simp only [List.mem_cons, List.mem_nil_iff, or_false] at hx
+    rcases hx with rfl | rfl | rfl
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (640126220763137 - 1) / 2 = 320063110381568 from by norm_num]
+      have h2 : (3 : ZMod 640126220763137) ^ 320063110381568 = ((640126220763136 : ℕ) : ZMod 640126220763137) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (640126220763137 - 1) / 103 = 6214817677312 from by norm_num]
+      have h2 : (3 : ZMod 640126220763137) ^ 6214817677312 = ((243907819851716 : ℕ) : ZMod 640126220763137) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (640126220763137 - 1) / 1447 = 442381631488 from by norm_num]
+      have h2 : (3 : ZMod 640126220763137) ^ 442381631488 = ((205970114584614 : ℕ) : ZMod 640126220763137) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+
+theorem cert_2405286912458753 : Nat.Prime 2405286912458753 := by
+  refine lucas_primality 2405286912458753 (3 : ZMod 2405286912458753) ?_ (fun q hq hd => ?_)
+  · rw [show 2405286912458753 - 1 = 2405286912458752 from by norm_num]
+    reduce_mod_char
+  · have e : 2405286912458753 - 1 = [2 ^ 31, 7 ^ 1, 53 ^ 1, 3019 ^ 1].prod := by norm_num
+    rw [e] at hd
+    obtain ⟨x, hx, hqx⟩ := (Prime.dvd_prod_iff hq.prime).mp hd
+    simp only [List.mem_cons, List.mem_nil_iff, or_false] at hx
+    rcases hx with rfl | rfl | rfl | rfl
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (2405286912458753 - 1) / 2 = 1202643456229376 from by norm_num]
+      have h2 : (3 : ZMod 2405286912458753) ^ 1202643456229376 = ((2405286912458752 : ℕ) : ZMod 2405286912458753) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (2405286912458753 - 1) / 7 = 343612416065536 from by norm_num]
+      have h2 : (3 : ZMod 2405286912458753) ^ 343612416065536 = ((1913725497003471 : ℕ) : ZMod 2405286912458753) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (2405286912458753 - 1) / 53 = 45382771933184 from by norm_num]
+      have h2 : (3 : ZMod 2405286912458753) ^ 45382771933184 = ((1997065257430779 : ℕ) : ZMod 2405286912458753) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (2405286912458753 - 1) / 3019 = 796716433408 from by norm_num]
+      have h2 : (3 : ZMod 2405286912458753) ^ 796716433408 = ((513594600330589 : ℕ) : ZMod 2405286912458753) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+
+theorem cert_1766730974551267606529 : Nat.Prime 1766730974551267606529 := by
+  refine lucas_primality 1766730974551267606529 (11 : ZMod 1766730974551267606529) ?_ (fun q hq hd => ?_)
+  · rw [show 1766730974551267606529 - 1 = 1766730974551267606528 from by norm_num]
+    reduce_mod_char
+  · have e : 1766730974551267606529 - 1 = [2 ^ 36, 31 ^ 1, 89 ^ 1, 9318347 ^ 1].prod := by norm_num
+    rw [e] at hd
+    obtain ⟨x, hx, hqx⟩ := (Prime.dvd_prod_iff hq.prime).mp hd
+    simp only [List.mem_cons, List.mem_nil_iff, or_false] at hx
+    rcases hx with rfl | rfl | rfl | rfl
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (1766730974551267606529 - 1) / 2 = 883365487275633803264 from by norm_num]
+      have h2 : (11 : ZMod 1766730974551267606529) ^ 883365487275633803264 = ((1766730974551267606528 : ℕ) : ZMod 1766730974551267606529) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (1766730974551267606529 - 1) / 31 = 56991321759718309888 from by norm_num]
+      have h2 : (11 : ZMod 1766730974551267606529) ^ 56991321759718309888 = ((1651749584359224991661 : ℕ) : ZMod 1766730974551267606529) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (1766730974551267606529 - 1) / 89 = 19850909826418737152 from by norm_num]
+      have h2 : (11 : ZMod 1766730974551267606529) ^ 19850909826418737152 = ((1246222380770990744328 : ℕ) : ZMod 1766730974551267606529) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (1766730974551267606529 - 1) / 9318347 = 189597036314624 from by norm_num]
+      have h2 : (11 : ZMod 1766730974551267606529) ^ 189597036314624 = ((1072103747022876754016 : ℕ) : ZMod 1766730974551267606529) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+
+theorem cert_3352259691276003929527 : Nat.Prime 3352259691276003929527 := by
+  refine lucas_primality 3352259691276003929527 (3 : ZMod 3352259691276003929527) ?_ (fun q hq hd => ?_)
+  · rw [show 3352259691276003929527 - 1 = 3352259691276003929526 from by norm_num]
+    reduce_mod_char
+  · have e : 3352259691276003929527 - 1 = [2 ^ 1, 3 ^ 1, 7 ^ 1, 127 ^ 1, 991 ^ 1, 628127 ^ 1, 1009632977 ^ 1].prod := by norm_num
+    rw [e] at hd
+    obtain ⟨x, hx, hqx⟩ := (Prime.dvd_prod_iff hq.prime).mp hd
+    simp only [List.mem_cons, List.mem_nil_iff, or_false] at hx
+    rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (3352259691276003929527 - 1) / 2 = 1676129845638001964763 from by norm_num]
+      have h2 : (3 : ZMod 3352259691276003929527) ^ 1676129845638001964763 = ((3352259691276003929526 : ℕ) : ZMod 3352259691276003929527) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (3352259691276003929527 - 1) / 3 = 1117419897092001309842 from by norm_num]
+      have h2 : (3 : ZMod 3352259691276003929527) ^ 1117419897092001309842 = ((745938595726502505924 : ℕ) : ZMod 3352259691276003929527) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (3352259691276003929527 - 1) / 7 = 478894241610857704218 from by norm_num]
+      have h2 : (3 : ZMod 3352259691276003929527) ^ 478894241610857704218 = ((2235534603214076250295 : ℕ) : ZMod 3352259691276003929527) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (3352259691276003929527 - 1) / 127 = 26395745600598456138 from by norm_num]
+      have h2 : (3 : ZMod 3352259691276003929527) ^ 26395745600598456138 = ((2553278141219971301173 : ℕ) : ZMod 3352259691276003929527) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (3352259691276003929527 - 1) / 991 = 3382704027523717386 from by norm_num]
+      have h2 : (3 : ZMod 3352259691276003929527) ^ 3382704027523717386 = ((2745960697633881156733 : ℕ) : ZMod 3352259691276003929527) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (3352259691276003929527 - 1) / 628127 = 5336913858624138 from by norm_num]
+      have h2 : (3 : ZMod 3352259691276003929527) ^ 5336913858624138 = ((2538230462553413146783 : ℕ) : ZMod 3352259691276003929527) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq cert_1009632977).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (3352259691276003929527 - 1) / 1009632977 = 3320275553238 from by norm_num]
+      have h2 : (3 : ZMod 3352259691276003929527) ^ 3320275553238 = ((1638811128758156419201 : ℕ) : ZMod 3352259691276003929527) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+
+theorem cert_46931635677864055013377 : Nat.Prime 46931635677864055013377 := by
+  refine lucas_primality 46931635677864055013377 (5 : ZMod 46931635677864055013377) ?_ (fun q hq hd => ?_)
+  · rw [show 46931635677864055013377 - 1 = 46931635677864055013376 from by norm_num]
+    reduce_mod_char
+  · have e : 46931635677864055013377 - 1 = [2 ^ 33, 3 ^ 1, 13 ^ 1, 140091319777 ^ 1].prod := by norm_num
+    rw [e] at hd
+    obtain ⟨x, hx, hqx⟩ := (Prime.dvd_prod_iff hq.prime).mp hd
+    simp only [List.mem_cons, List.mem_nil_iff, or_false] at hx
+    rcases hx with rfl | rfl | rfl | rfl
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (46931635677864055013377 - 1) / 2 = 23465817838932027506688 from by norm_num]
+      have h2 : (5 : ZMod 46931635677864055013377) ^ 23465817838932027506688 = ((46931635677864055013376 : ℕ) : ZMod 46931635677864055013377) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (46931635677864055013377 - 1) / 3 = 15643878559288018337792 from by norm_num]
+      have h2 : (5 : ZMod 46931635677864055013377) ^ 15643878559288018337792 = ((25025981229523946108435 : ℕ) : ZMod 46931635677864055013377) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (46931635677864055013377 - 1) / 13 = 3610125821374158077952 from by norm_num]
+      have h2 : (5 : ZMod 46931635677864055013377) ^ 3610125821374158077952 = ((6787248248422011556651 : ℕ) : ZMod 46931635677864055013377) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq cert_140091319777).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (46931635677864055013377 - 1) / 140091319777 = 335007449088 from by norm_num]
+      have h2 : (5 : ZMod 46931635677864055013377) ^ 335007449088 = ((24553789991219906639167 : ℕ) : ZMod 46931635677864055013377) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+
+theorem cert_64658705994591851009055774868504577 : Nat.Prime 64658705994591851009055774868504577 := by
+  refine lucas_primality 64658705994591851009055774868504577 (3 : ZMod 64658705994591851009055774868504577) ?_ (fun q hq hd => ?_)
+  · rw [show 64658705994591851009055774868504577 - 1 = 64658705994591851009055774868504576 from by norm_num]
+    reduce_mod_char
+  · have e : 64658705994591851009055774868504577 - 1 = [2 ^ 24, 31 ^ 1, 2252461 ^ 1, 1045429261 ^ 1, 52795084261 ^ 1].prod := by norm_num
+    rw [e] at hd
+    obtain ⟨x, hx, hqx⟩ := (Prime.dvd_prod_iff hq.prime).mp hd
+    simp only [List.mem_cons, List.mem_nil_iff, or_false] at hx
+    rcases hx with rfl | rfl | rfl | rfl | rfl
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (64658705994591851009055774868504577 - 1) / 2 = 32329352997295925504527887434252288 from by norm_num]
+      have h2 : (3 : ZMod 64658705994591851009055774868504577) ^ 32329352997295925504527887434252288 = ((64658705994591851009055774868504576 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (64658705994591851009055774868504577 - 1) / 31 = 2085764709502962935775992737693696 from by norm_num]
+      have h2 : (3 : ZMod 64658705994591851009055774868504577) ^ 2085764709502962935775992737693696 = ((27148169837432786940997808126186547 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq (by norm_num)).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (64658705994591851009055774868504577 - 1) / 2252461 = 28705804892778099602637193216 from by norm_num]
+      have h2 : (3 : ZMod 64658705994591851009055774868504577) ^ 28705804892778099602637193216 = ((48778662124118120029412524795660816 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq cert_1045429261).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (64658705994591851009055774868504577 - 1) / 1045429261 = 61848953732883750810812416 from by norm_num]
+      have h2 : (3 : ZMod 64658705994591851009055774868504577) ^ 61848953732883750810812416 = ((5579996185421350680871962834478292 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+    · have h1 := (Nat.prime_dvd_prime_iff_eq hq cert_52795084261).mp (hq.dvd_of_dvd_pow hqx)
+      subst h1
+      rw [show (64658705994591851009055774868504577 - 1) / 52795084261 = 1224710726380174931132416 from by norm_num]
+      have h2 : (3 : ZMod 64658705994591851009055774868504577) ^ 1224710726380174931132416 = ((53743358277992979144433879976849567 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+        push_cast
+        reduce_mod_char
+      rw [h2]
+      exact zmod_ne_one (by norm_num)
+
+theorem dvd_F21 : 4485296422913 ∣ 2 ^ 2 ^ 21 + 1 := by
+  apply dvd_two_pow_two_pow_add_one (by norm_num)
+  have s0 : (2 : ZMod 4485296422913) ^ 2 ^ 0 = ((2 : ℕ) : ZMod 4485296422913) := by norm_num
+  have s1 : (2 : ZMod 4485296422913) ^ 2 ^ 1 = ((4 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s0]
+    exact zmod_sq_step (by norm_num)
+  have s2 : (2 : ZMod 4485296422913) ^ 2 ^ 2 = ((16 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s1]
+    exact zmod_sq_step (by norm_num)
+  have s3 : (2 : ZMod 4485296422913) ^ 2 ^ 3 = ((256 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s2]
+    exact zmod_sq_step (by norm_num)
+  have s4 : (2 : ZMod 4485296422913) ^ 2 ^ 4 = ((65536 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s3]
+    exact zmod_sq_step (by norm_num)
+  have s5 : (2 : ZMod 4485296422913) ^ 2 ^ 5 = ((4294967296 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s4]
+    exact zmod_sq_step (by norm_num)
+  have s6 : (2 : ZMod 4485296422913) ^ 2 ^ 6 = ((2681045335734 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s5]
+    exact zmod_sq_step (by norm_num)
+  have s7 : (2 : ZMod 4485296422913) ^ 2 ^ 7 = ((2526827132735 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s6]
+    exact zmod_sq_step (by norm_num)
+  have s8 : (2 : ZMod 4485296422913) ^ 2 ^ 8 = ((1850727711881 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s7]
+    exact zmod_sq_step (by norm_num)
+  have s9 : (2 : ZMod 4485296422913) ^ 2 ^ 9 = ((799655977055 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s8]
+    exact zmod_sq_step (by norm_num)
+  have s10 : (2 : ZMod 4485296422913) ^ 2 ^ 10 = ((1992980664694 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s9]
+    exact zmod_sq_step (by norm_num)
+  have s11 : (2 : ZMod 4485296422913) ^ 2 ^ 11 = ((1428076237607 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s10]
+    exact zmod_sq_step (by norm_num)
+  have s12 : (2 : ZMod 4485296422913) ^ 2 ^ 12 = ((191834108361 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s11]
+    exact zmod_sq_step (by norm_num)
+  have s13 : (2 : ZMod 4485296422913) ^ 2 ^ 13 = ((931417385166 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s12]
+    exact zmod_sq_step (by norm_num)
+  have s14 : (2 : ZMod 4485296422913) ^ 2 ^ 14 = ((646865695460 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s13]
+    exact zmod_sq_step (by norm_num)
+  have s15 : (2 : ZMod 4485296422913) ^ 2 ^ 15 = ((1788844105822 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s14]
+    exact zmod_sq_step (by norm_num)
+  have s16 : (2 : ZMod 4485296422913) ^ 2 ^ 16 = ((48628813748 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s15]
+    exact zmod_sq_step (by norm_num)
+  have s17 : (2 : ZMod 4485296422913) ^ 2 ^ 17 = ((3128558077167 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s16]
+    exact zmod_sq_step (by norm_num)
+  have s18 : (2 : ZMod 4485296422913) ^ 2 ^ 18 = ((1282825594311 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s17]
+    exact zmod_sq_step (by norm_num)
+  have s19 : (2 : ZMod 4485296422913) ^ 2 ^ 19 = ((173424391284 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s18]
+    exact zmod_sq_step (by norm_num)
+  have s20 : (2 : ZMod 4485296422913) ^ 2 ^ 20 = ((4114310363993 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s19]
+    exact zmod_sq_step (by norm_num)
+  have s21 : (2 : ZMod 4485296422913) ^ 2 ^ 21 = ((4485296422912 : ℕ) : ZMod 4485296422913) := by
+    rw [pow_succ, pow_mul, s20]
+    exact zmod_sq_step (by norm_num)
+  exact s21
+
+theorem k_fermat_21 {m : ℕ} {P : Finset ℕ} (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2)
+    (E : (2 ^ m + 1) * (1 + 3 ^ 7) * ∏ p ∈ P, (p + 1) = 2 ^ (m + 1) * 3 ^ 7 * ∏ p ∈ P, p)
+    (hd : 2 ^ 2 ^ 21 + 1 ∣ 2 ^ m + 1) : False := by
+  have hK : ∀ c : ℕ, c.Prime → c ∣ 3 ^ 7 → c ∈ ({3} : Finset ℕ) :=
+    prime_dvd_prime_pow (by norm_num)
+  have hnz : ∀ {c : ℕ}, c ≠ 3 → c ∉ ({3} : Finset ℕ) := fun h h' => h (Finset.mem_singleton.mp h')
+  obtain ⟨S1, S2, S3, S4, S5, S6, S7, S8⟩ := facts hP hK E
+  have g4485296422913 : 4485296422913 ∈ P := S2 4485296422913 cert_4485296422913 (by norm_num) (hnz (by norm_num)) (dvd_F21.trans hd)
+  have g10487 : 10487 ∈ P := S1 10487 (by norm_num) (by norm_num) (hnz (by norm_num)) 4485296422913 g4485296422913 (by norm_num)
+  have g81281 : 81281 ∈ P := S1 81281 (by norm_num) (by norm_num) (hnz (by norm_num)) 4485296422913 g4485296422913 (by norm_num)
+  exact absurd (S3 19 (by norm_num) (by norm_num) (hnz (by norm_num)) 10487 g10487 81281 g81281 (by norm_num) (by norm_num)) (by norm_num)
+
+theorem dvd_F22 : 64658705994591851009055774868504577 ∣ 2 ^ 2 ^ 22 + 1 := by
+  apply dvd_two_pow_two_pow_add_one (by norm_num)
+  have s0 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 0 = ((2 : ℕ) : ZMod 64658705994591851009055774868504577) := by norm_num
+  have s1 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 1 = ((4 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s0]
+    exact zmod_sq_step (by norm_num)
+  have s2 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 2 = ((16 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s1]
+    exact zmod_sq_step (by norm_num)
+  have s3 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 3 = ((256 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s2]
+    exact zmod_sq_step (by norm_num)
+  have s4 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 4 = ((65536 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s3]
+    exact zmod_sq_step (by norm_num)
+  have s5 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 5 = ((4294967296 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s4]
+    exact zmod_sq_step (by norm_num)
+  have s6 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 6 = ((18446744073709551616 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s5]
+    exact zmod_sq_step (by norm_num)
+  have s7 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 7 = ((48255977396143453723120073697127282 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s6]
+    exact zmod_sq_step (by norm_num)
+  have s8 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 8 = ((58865102006259746088798231097310509 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s7]
+    exact zmod_sq_step (by norm_num)
+  have s9 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 9 = ((44639355360823436294527494019393460 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s8]
+    exact zmod_sq_step (by norm_num)
+  have s10 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 10 = ((52069179847335574546934500896144614 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s9]
+    exact zmod_sq_step (by norm_num)
+  have s11 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 11 = ((17806126219782433817699203006391888 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s10]
+    exact zmod_sq_step (by norm_num)
+  have s12 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 12 = ((44190688468052235435872536955138020 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s11]
+    exact zmod_sq_step (by norm_num)
+  have s13 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 13 = ((63305649855444999067484952276163523 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s12]
+    exact zmod_sq_step (by norm_num)
+  have s14 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 14 = ((38604196552396478617365426174493989 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s13]
+    exact zmod_sq_step (by norm_num)
+  have s15 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 15 = ((38892652859877639977046987933329419 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s14]
+    exact zmod_sq_step (by norm_num)
+  have s16 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 16 = ((51206241010604613279582785312976071 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s15]
+    exact zmod_sq_step (by norm_num)
+  have s17 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 17 = ((32758883320593386525985356815339958 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s16]
+    exact zmod_sq_step (by norm_num)
+  have s18 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 18 = ((37503060576126463298028676460583099 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s17]
+    exact zmod_sq_step (by norm_num)
+  have s19 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 19 = ((4275978816384749998247721382240844 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s18]
+    exact zmod_sq_step (by norm_num)
+  have s20 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 20 = ((23190175009078168218865198675526703 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s19]
+    exact zmod_sq_step (by norm_num)
+  have s21 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 21 = ((33574698357578368617172669732108163 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s20]
+    exact zmod_sq_step (by norm_num)
+  have s22 : (2 : ZMod 64658705994591851009055774868504577) ^ 2 ^ 22 = ((64658705994591851009055774868504576 : ℕ) : ZMod 64658705994591851009055774868504577) := by
+    rw [pow_succ, pow_mul, s21]
+    exact zmod_sq_step (by norm_num)
+  exact s22
+
+theorem k_fermat_22 {m : ℕ} {P : Finset ℕ} (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2)
+    (E : (2 ^ m + 1) * (1 + 3 ^ 7) * ∏ p ∈ P, (p + 1) = 2 ^ (m + 1) * 3 ^ 7 * ∏ p ∈ P, p)
+    (hd : 2 ^ 2 ^ 22 + 1 ∣ 2 ^ m + 1) : False := by
+  have hK : ∀ c : ℕ, c.Prime → c ∣ 3 ^ 7 → c ∈ ({3} : Finset ℕ) :=
+    prime_dvd_prime_pow (by norm_num)
+  have hnz : ∀ {c : ℕ}, c ≠ 3 → c ∉ ({3} : Finset ℕ) := fun h h' => h (Finset.mem_singleton.mp h')
+  obtain ⟨S1, S2, S3, S4, S5, S6, S7, S8⟩ := facts hP hK E
+  have g64658705994591851009055774868504577 : 64658705994591851009055774868504577 ∈ P := S2 64658705994591851009055774868504577 cert_64658705994591851009055774868504577 (by norm_num) (hnz (by norm_num)) (dvd_F22.trans hd)
+  have g16149761 : 16149761 ∈ P := S1 16149761 cert_16149761 (by norm_num) (hnz (by norm_num)) 64658705994591851009055774868504577 g64658705994591851009055774868504577 (by norm_num)
+  have g89 : 89 ∈ P := S1 89 (by norm_num) (by norm_num) (hnz (by norm_num)) 16149761 g16149761 (by norm_num)
+  have g227 : 227 ∈ P := S1 227 (by norm_num) (by norm_num) (hnz (by norm_num)) 64658705994591851009055774868504577 g64658705994591851009055774868504577 (by norm_num)
+  have g19 : 19 ∈ P := S1 19 (by norm_num) (by norm_num) (hnz (by norm_num)) 227 g227 (by norm_num)
+  exact absurd (S3 5 (by norm_num) (by norm_num) (hnz (by norm_num)) 89 g89 19 g19 (by norm_num) (by norm_num)) (by norm_num)
+
+theorem dvd_F23 : 167772161 ∣ 2 ^ 2 ^ 23 + 1 := by
+  apply dvd_two_pow_two_pow_add_one (by norm_num)
+  have s0 : (2 : ZMod 167772161) ^ 2 ^ 0 = ((2 : ℕ) : ZMod 167772161) := by norm_num
+  have s1 : (2 : ZMod 167772161) ^ 2 ^ 1 = ((4 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s0]
+    exact zmod_sq_step (by norm_num)
+  have s2 : (2 : ZMod 167772161) ^ 2 ^ 2 = ((16 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s1]
+    exact zmod_sq_step (by norm_num)
+  have s3 : (2 : ZMod 167772161) ^ 2 ^ 3 = ((256 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s2]
+    exact zmod_sq_step (by norm_num)
+  have s4 : (2 : ZMod 167772161) ^ 2 ^ 4 = ((65536 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s3]
+    exact zmod_sq_step (by norm_num)
+  have s5 : (2 : ZMod 167772161) ^ 2 ^ 5 = ((100663271 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s4]
+    exact zmod_sq_step (by norm_num)
+  have s6 : (2 : ZMod 167772161) ^ 2 ^ 6 = ((40265974 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s5]
+    exact zmod_sq_step (by norm_num)
+  have s7 : (2 : ZMod 167772161) ^ 2 ^ 7 = ((8214125 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s6]
+    exact zmod_sq_step (by norm_num)
+  have s8 : (2 : ZMod 167772161) ^ 2 ^ 8 = ((93931382 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s7]
+    exact zmod_sq_step (by norm_num)
+  have s9 : (2 : ZMod 167772161) ^ 2 ^ 9 = ((131872124 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s8]
+    exact zmod_sq_step (by norm_num)
+  have s10 : (2 : ZMod 167772161) ^ 2 ^ 10 = ((2027927 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s9]
+    exact zmod_sq_step (by norm_num)
+  have s11 : (2 : ZMod 167772161) ^ 2 ^ 11 = ((56706897 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s10]
+    exact zmod_sq_step (by norm_num)
+  have s12 : (2 : ZMod 167772161) ^ 2 ^ 12 = ((102469870 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s11]
+    exact zmod_sq_step (by norm_num)
+  have s13 : (2 : ZMod 167772161) ^ 2 ^ 13 = ((42312541 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s12]
+    exact zmod_sq_step (by norm_num)
+  have s14 : (2 : ZMod 167772161) ^ 2 ^ 14 = ((37665517 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s13]
+    exact zmod_sq_step (by norm_num)
+  have s15 : (2 : ZMod 167772161) ^ 2 ^ 15 = ((46675951 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s14]
+    exact zmod_sq_step (by norm_num)
+  have s16 : (2 : ZMod 167772161) ^ 2 ^ 16 = ((81947549 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s15]
+    exact zmod_sq_step (by norm_num)
+  have s17 : (2 : ZMod 167772161) ^ 2 ^ 17 = ((101571374 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s16]
+    exact zmod_sq_step (by norm_num)
+  have s18 : (2 : ZMod 167772161) ^ 2 ^ 18 = ((145321691 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s17]
+    exact zmod_sq_step (by norm_num)
+  have s19 : (2 : ZMod 167772161) ^ 2 ^ 19 = ((128334446 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s18]
+    exact zmod_sq_step (by norm_num)
+  have s20 : (2 : ZMod 167772161) ^ 2 ^ 20 = ((35921276 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s19]
+    exact zmod_sq_step (by norm_num)
+  have s21 : (2 : ZMod 167772161) ^ 2 ^ 21 = ((30406922 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s20]
+    exact zmod_sq_step (by norm_num)
+  have s22 : (2 : ZMod 167772161) ^ 2 ^ 22 = ((102522193 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s21]
+    exact zmod_sq_step (by norm_num)
+  have s23 : (2 : ZMod 167772161) ^ 2 ^ 23 = ((167772160 : ℕ) : ZMod 167772161) := by
+    rw [pow_succ, pow_mul, s22]
+    exact zmod_sq_step (by norm_num)
+  exact s23
+
+theorem k_fermat_23 {m : ℕ} {P : Finset ℕ} (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2)
+    (E : (2 ^ m + 1) * (1 + 3 ^ 7) * ∏ p ∈ P, (p + 1) = 2 ^ (m + 1) * 3 ^ 7 * ∏ p ∈ P, p)
+    (hd : 2 ^ 2 ^ 23 + 1 ∣ 2 ^ m + 1) : False := by
+  have hK : ∀ c : ℕ, c.Prime → c ∣ 3 ^ 7 → c ∈ ({3} : Finset ℕ) :=
+    prime_dvd_prime_pow (by norm_num)
+  have hnz : ∀ {c : ℕ}, c ≠ 3 → c ∉ ({3} : Finset ℕ) := fun h h' => h (Finset.mem_singleton.mp h')
+  obtain ⟨S1, S2, S3, S4, S5, S6, S7, S8⟩ := facts hP hK E
+  have g167772161 : 167772161 ∈ P := S2 167772161 cert_167772161 (by norm_num) (hnz (by norm_num)) (dvd_F23.trans hd)
+  have g27962027 : 27962027 ∈ P := S1 27962027 cert_27962027 (by norm_num) (hnz (by norm_num)) 167772161 g167772161 (by norm_num)
+  have g7541 : 7541 ∈ P := S1 7541 (by norm_num) (by norm_num) (hnz (by norm_num)) 27962027 g27962027 (by norm_num)
+  have g419 : 419 ∈ P := S1 419 (by norm_num) (by norm_num) (hnz (by norm_num)) 7541 g7541 (by norm_num)
+  have g103 : 103 ∈ P := S1 103 (by norm_num) (by norm_num) (hnz (by norm_num)) 27962027 g27962027 (by norm_num)
+  have g13 : 13 ∈ P := S1 13 (by norm_num) (by norm_num) (hnz (by norm_num)) 103 g103 (by norm_num)
+  exact absurd (S3 7 (by norm_num) (by norm_num) (hnz (by norm_num)) 419 g419 13 g13 (by norm_num) (by norm_num)) (by norm_num)
+
+theorem dvd_F25 : 25991531462657 ∣ 2 ^ 2 ^ 25 + 1 := by
+  apply dvd_two_pow_two_pow_add_one (by norm_num)
+  have s0 : (2 : ZMod 25991531462657) ^ 2 ^ 0 = ((2 : ℕ) : ZMod 25991531462657) := by norm_num
+  have s1 : (2 : ZMod 25991531462657) ^ 2 ^ 1 = ((4 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s0]
+    exact zmod_sq_step (by norm_num)
+  have s2 : (2 : ZMod 25991531462657) ^ 2 ^ 2 = ((16 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s1]
+    exact zmod_sq_step (by norm_num)
+  have s3 : (2 : ZMod 25991531462657) ^ 2 ^ 3 = ((256 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s2]
+    exact zmod_sq_step (by norm_num)
+  have s4 : (2 : ZMod 25991531462657) ^ 2 ^ 4 = ((65536 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s3]
+    exact zmod_sq_step (by norm_num)
+  have s5 : (2 : ZMod 25991531462657) ^ 2 ^ 5 = ((4294967296 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s4]
+    exact zmod_sq_step (by norm_num)
+  have s6 : (2 : ZMod 25991531462657) ^ 2 ^ 6 = ((8372501162919 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s5]
+    exact zmod_sq_step (by norm_num)
+  have s7 : (2 : ZMod 25991531462657) ^ 2 ^ 7 = ((21715727891197 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s6]
+    exact zmod_sq_step (by norm_num)
+  have s8 : (2 : ZMod 25991531462657) ^ 2 ^ 8 = ((19558200498205 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s7]
+    exact zmod_sq_step (by norm_num)
+  have s9 : (2 : ZMod 25991531462657) ^ 2 ^ 9 = ((23706872375112 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s8]
+    exact zmod_sq_step (by norm_num)
+  have s10 : (2 : ZMod 25991531462657) ^ 2 ^ 10 = ((12660974231851 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s9]
+    exact zmod_sq_step (by norm_num)
+  have s11 : (2 : ZMod 25991531462657) ^ 2 ^ 11 = ((12939651009417 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s10]
+    exact zmod_sq_step (by norm_num)
+  have s12 : (2 : ZMod 25991531462657) ^ 2 ^ 12 = ((6085267008359 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s11]
+    exact zmod_sq_step (by norm_num)
+  have s13 : (2 : ZMod 25991531462657) ^ 2 ^ 13 = ((15955559485679 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s12]
+    exact zmod_sq_step (by norm_num)
+  have s14 : (2 : ZMod 25991531462657) ^ 2 ^ 14 = ((23978359484071 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s13]
+    exact zmod_sq_step (by norm_num)
+  have s15 : (2 : ZMod 25991531462657) ^ 2 ^ 15 = ((11505682020718 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s14]
+    exact zmod_sq_step (by norm_num)
+  have s16 : (2 : ZMod 25991531462657) ^ 2 ^ 16 = ((6593144992653 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s15]
+    exact zmod_sq_step (by norm_num)
+  have s17 : (2 : ZMod 25991531462657) ^ 2 ^ 17 = ((24672535482695 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s16]
+    exact zmod_sq_step (by norm_num)
+  have s18 : (2 : ZMod 25991531462657) ^ 2 ^ 18 = ((10822920246219 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s17]
+    exact zmod_sq_step (by norm_num)
+  have s19 : (2 : ZMod 25991531462657) ^ 2 ^ 19 = ((4142709526792 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s18]
+    exact zmod_sq_step (by norm_num)
+  have s20 : (2 : ZMod 25991531462657) ^ 2 ^ 20 = ((20340121868671 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s19]
+    exact zmod_sq_step (by norm_num)
+  have s21 : (2 : ZMod 25991531462657) ^ 2 ^ 21 = ((10755542902475 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s20]
+    exact zmod_sq_step (by norm_num)
+  have s22 : (2 : ZMod 25991531462657) ^ 2 ^ 22 = ((11867850599827 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s21]
+    exact zmod_sq_step (by norm_num)
+  have s23 : (2 : ZMod 25991531462657) ^ 2 ^ 23 = ((24967359850601 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s22]
+    exact zmod_sq_step (by norm_num)
+  have s24 : (2 : ZMod 25991531462657) ^ 2 ^ 24 = ((601642840661 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s23]
+    exact zmod_sq_step (by norm_num)
+  have s25 : (2 : ZMod 25991531462657) ^ 2 ^ 25 = ((25991531462656 : ℕ) : ZMod 25991531462657) := by
+    rw [pow_succ, pow_mul, s24]
+    exact zmod_sq_step (by norm_num)
+  exact s25
+
+theorem k_fermat_25 {m : ℕ} {P : Finset ℕ} (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2)
+    (E : (2 ^ m + 1) * (1 + 3 ^ 7) * ∏ p ∈ P, (p + 1) = 2 ^ (m + 1) * 3 ^ 7 * ∏ p ∈ P, p)
+    (hd : 2 ^ 2 ^ 25 + 1 ∣ 2 ^ m + 1) : False := by
+  have hK : ∀ c : ℕ, c.Prime → c ∣ 3 ^ 7 → c ∈ ({3} : Finset ℕ) :=
+    prime_dvd_prime_pow (by norm_num)
+  have hnz : ∀ {c : ℕ}, c ≠ 3 → c ∉ ({3} : Finset ℕ) := fun h h' => h (Finset.mem_singleton.mp h')
+  obtain ⟨S1, S2, S3, S4, S5, S6, S7, S8⟩ := facts hP hK E
+  have g25991531462657 : 25991531462657 ∈ P := S2 25991531462657 cert_25991531462657 (by norm_num) (hnz (by norm_num)) (dvd_F25.trans hd)
+  have g165883 : 165883 ∈ P := S1 165883 (by norm_num) (by norm_num) (hnz (by norm_num)) 25991531462657 g25991531462657 (by norm_num)
+  have g113 : 113 ∈ P := S1 113 (by norm_num) (by norm_num) (hnz (by norm_num)) 165883 g165883 (by norm_num)
+  have g26114321 : 26114321 ∈ P := S1 26114321 cert_26114321 (by norm_num) (hnz (by norm_num)) 25991531462657 g25991531462657 (by norm_num)
+  exact absurd (S3 19 (by norm_num) (by norm_num) (hnz (by norm_num)) 113 g113 26114321 g26114321 (by norm_num) (by norm_num)) (by norm_num)
+
+theorem dvd_F26 : 76861124116481 ∣ 2 ^ 2 ^ 26 + 1 := by
+  apply dvd_two_pow_two_pow_add_one (by norm_num)
+  have s0 : (2 : ZMod 76861124116481) ^ 2 ^ 0 = ((2 : ℕ) : ZMod 76861124116481) := by norm_num
+  have s1 : (2 : ZMod 76861124116481) ^ 2 ^ 1 = ((4 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s0]
+    exact zmod_sq_step (by norm_num)
+  have s2 : (2 : ZMod 76861124116481) ^ 2 ^ 2 = ((16 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s1]
+    exact zmod_sq_step (by norm_num)
+  have s3 : (2 : ZMod 76861124116481) ^ 2 ^ 3 = ((256 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s2]
+    exact zmod_sq_step (by norm_num)
+  have s4 : (2 : ZMod 76861124116481) ^ 2 ^ 4 = ((65536 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s3]
+    exact zmod_sq_step (by norm_num)
+  have s5 : (2 : ZMod 76861124116481) ^ 2 ^ 5 = ((4294967296 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s4]
+    exact zmod_sq_step (by norm_num)
+  have s6 : (2 : ZMod 76861124116481) ^ 2 ^ 6 = ((74285754111616 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s5]
+    exact zmod_sq_step (by norm_num)
+  have s7 : (2 : ZMod 76861124116481) ^ 2 ^ 7 = ((7359725573609 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s6]
+    exact zmod_sq_step (by norm_num)
+  have s8 : (2 : ZMod 76861124116481) ^ 2 ^ 8 = ((15089448280686 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s7]
+    exact zmod_sq_step (by norm_num)
+  have s9 : (2 : ZMod 76861124116481) ^ 2 ^ 9 = ((55555456352127 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s8]
+    exact zmod_sq_step (by norm_num)
+  have s10 : (2 : ZMod 76861124116481) ^ 2 ^ 10 = ((74562582731366 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s9]
+    exact zmod_sq_step (by norm_num)
+  have s11 : (2 : ZMod 76861124116481) ^ 2 ^ 11 = ((67671647127950 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s10]
+    exact zmod_sq_step (by norm_num)
+  have s12 : (2 : ZMod 76861124116481) ^ 2 ^ 12 = ((5971968681488 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s11]
+    exact zmod_sq_step (by norm_num)
+  have s13 : (2 : ZMod 76861124116481) ^ 2 ^ 13 = ((36098021144161 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s12]
+    exact zmod_sq_step (by norm_num)
+  have s14 : (2 : ZMod 76861124116481) ^ 2 ^ 14 = ((6095994039544 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s13]
+    exact zmod_sq_step (by norm_num)
+  have s15 : (2 : ZMod 76861124116481) ^ 2 ^ 15 = ((4431383751999 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s14]
+    exact zmod_sq_step (by norm_num)
+  have s16 : (2 : ZMod 76861124116481) ^ 2 ^ 16 = ((46664583799909 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s15]
+    exact zmod_sq_step (by norm_num)
+  have s17 : (2 : ZMod 76861124116481) ^ 2 ^ 17 = ((73143964265520 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s16]
+    exact zmod_sq_step (by norm_num)
+  have s18 : (2 : ZMod 76861124116481) ^ 2 ^ 18 = ((45804336021236 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s17]
+    exact zmod_sq_step (by norm_num)
+  have s19 : (2 : ZMod 76861124116481) ^ 2 ^ 19 = ((26780269872212 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s18]
+    exact zmod_sq_step (by norm_num)
+  have s20 : (2 : ZMod 76861124116481) ^ 2 ^ 20 = ((26395039805551 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s19]
+    exact zmod_sq_step (by norm_num)
+  have s21 : (2 : ZMod 76861124116481) ^ 2 ^ 21 = ((51325760957959 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s20]
+    exact zmod_sq_step (by norm_num)
+  have s22 : (2 : ZMod 76861124116481) ^ 2 ^ 22 = ((34941364218173 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s21]
+    exact zmod_sq_step (by norm_num)
+  have s23 : (2 : ZMod 76861124116481) ^ 2 ^ 23 = ((7719084484353 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s22]
+    exact zmod_sq_step (by norm_num)
+  have s24 : (2 : ZMod 76861124116481) ^ 2 ^ 24 = ((3918257022383 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s23]
+    exact zmod_sq_step (by norm_num)
+  have s25 : (2 : ZMod 76861124116481) ^ 2 ^ 25 = ((4572182500288 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s24]
+    exact zmod_sq_step (by norm_num)
+  have s26 : (2 : ZMod 76861124116481) ^ 2 ^ 26 = ((76861124116480 : ℕ) : ZMod 76861124116481) := by
+    rw [pow_succ, pow_mul, s25]
+    exact zmod_sq_step (by norm_num)
+  exact s26
+
+theorem k_fermat_26 {m : ℕ} {P : Finset ℕ} (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2)
+    (E : (2 ^ m + 1) * (1 + 3 ^ 7) * ∏ p ∈ P, (p + 1) = 2 ^ (m + 1) * 3 ^ 7 * ∏ p ∈ P, p)
+    (hd : 2 ^ 2 ^ 26 + 1 ∣ 2 ^ m + 1) : False := by
+  have hK : ∀ c : ℕ, c.Prime → c ∣ 3 ^ 7 → c ∈ ({3} : Finset ℕ) :=
+    prime_dvd_prime_pow (by norm_num)
+  have hnz : ∀ {c : ℕ}, c ≠ 3 → c ∉ ({3} : Finset ℕ) := fun h h' => h (Finset.mem_singleton.mp h')
+  obtain ⟨S1, S2, S3, S4, S5, S6, S7, S8⟩ := facts hP hK E
+  have g76861124116481 : 76861124116481 ∈ P := S2 76861124116481 cert_76861124116481 (by norm_num) (hnz (by norm_num)) (dvd_F26.trans hd)
+  have g12810187352747 : 12810187352747 ∈ P := S1 12810187352747 cert_12810187352747 (by norm_num) (hnz (by norm_num)) 76861124116481 g76861124116481 (by norm_num)
+  have g37 : 37 ∈ P := S1 37 (by norm_num) (by norm_num) (hnz (by norm_num)) 12810187352747 g12810187352747 (by norm_num)
+  have g19 : 19 ∈ P := S1 19 (by norm_num) (by norm_num) (hnz (by norm_num)) 37 g37 (by norm_num)
+  have g28851773317 : 28851773317 ∈ P := S1 28851773317 cert_28851773317 (by norm_num) (hnz (by norm_num)) 12810187352747 g12810187352747 (by norm_num)
+  have g14425886659 : 14425886659 ∈ P := S1 14425886659 cert_14425886659 (by norm_num) (hnz (by norm_num)) 28851773317 g28851773317 (by norm_num)
+  exact absurd (S3 5 (by norm_num) (by norm_num) (hnz (by norm_num)) 14425886659 g14425886659 19 g19 (by norm_num) (by norm_num)) (by norm_num)
+
+theorem dvd_F27 : 151413703311361 ∣ 2 ^ 2 ^ 27 + 1 := by
+  apply dvd_two_pow_two_pow_add_one (by norm_num)
+  have s0 : (2 : ZMod 151413703311361) ^ 2 ^ 0 = ((2 : ℕ) : ZMod 151413703311361) := by norm_num
+  have s1 : (2 : ZMod 151413703311361) ^ 2 ^ 1 = ((4 : ℕ) : ZMod 151413703311361) := by
+    rw [pow_succ, pow_mul, s0]
+    exact zmod_sq_step (by norm_num)
+  have s2 : (2 : ZMod 151413703311361) ^ 2 ^ 2 = ((16 : ℕ) : ZMod 151413703311361) := by
     rw [pow_succ, pow_mul, s1]
     exact zmod_sq_step (by norm_num)
   have s3 : (2 : ZMod 151413703311361) ^ 2 ^ 3 = ((256 : ℕ) : ZMod 151413703311361) := by
