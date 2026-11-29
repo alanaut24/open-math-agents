@@ -1,0 +1,116 @@
+{
+  "name": "erdos1052-five-repeat-ordinary-fortythree",
+  "run-name": "Check conditional ordinary43 and repeated11",
+  "on": {
+    "push": {
+      "branches": [
+        "oma/diagnostic-erdos1052"
+      ],
+      "paths": [
+        ".github/workflows/oma-erdos1052-five-repeat-ordinary-fortythree.yml"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "erdos1052-five-repeat-ordinary-fortythree",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "helpers": {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 50,
+      "env": {
+        "ELAN_HOME": "/mnt/oma/elan",
+        "OMA_FC": "/mnt/oma/fc",
+        "LEAN_NUM_THREADS": "1",
+        "HELPER_COMMIT": "6e3435b22f84bb1e21b1d19077036d1b6c4c830b",
+        "FC_COMMIT": "9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+      },
+      "steps": [
+        {
+          "name": "Read pinned public project checker",
+          "uses": "actions/checkout@v4",
+          "with": {
+            "repository": "lefttosolve2/open-math-agents",
+            "ref": "81a3fb8008e43c420cbd480613f289dbc845415b",
+            "persist-credentials": false,
+            "fetch-depth": 1,
+            "sparse-checkout": "tools\ndata\nreductions\nstatements\n"
+          }
+        },
+        {
+          "name": "Read fixed research helper source",
+          "run": "set -euo pipefail\nmkdir -p diagnostics\ngit fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$HELPER_COMMIT\"\ngit show FETCH_HEAD:diagnostics-src/Erdos1052FiveRepeatOrdinaryFortyThreeDiagnostic.lean > diagnostics/Erdos1052FiveRepeatOrdinaryFortyThreeDiagnostic.lean\nprintf '%s  %s\\n' d2be4d470b6113a95544480bc1527b6aaf90da349eca99a49eae5f2307544597 diagnostics/Erdos1052FiveRepeatOrdinaryFortyThreeDiagnostic.lean | sha256sum --check -\nprintf '%s  %s\\n' 6d4babe4c7d07630a53a0741fb1a22ea25a577d3c5be34d65916295f23195def reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H3.R1.H2.R3.H2.R1.H2.R1.H3.R1.lean | sha256sum --check -\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/helper-commit.txt\n"
+        },
+        {
+          "name": "Prepare pinned formal-conjectures",
+          "run": "set -euo pipefail\nsudo mkdir -p /mnt/oma\nsudo chown \"$(id -u):$(id -g)\" /mnt/oma\ngit init -q \"$OMA_FC\"\ngit -C \"$OMA_FC\" remote add origin https://github.com/google-deepmind/formal-conjectures\ngit -C \"$OMA_FC\" fetch -q --depth 1 origin \"$FC_COMMIT\"\ngit -C \"$OMA_FC\" checkout -q FETCH_HEAD\ntest \"$(cat \"$OMA_FC/lean-toolchain\")\" = leanprover/lean4:v4.33.1\nprintf '%s  %s\\n' c8ffc0d59f492007162fe54c68396e4b9f2f305fcf69210a7fbaf0b18fcd8cd9 \"$OMA_FC/lake-manifest.json\" | sha256sum --check -\npython3 -I - <<'PIN'\nimport json,os\nfrom pathlib import Path\nm=json.loads((Path(os.environ['OMA_FC'])/'lake-manifest.json').read_text())\nassert next(p['rev'] for p in m['packages'] if p['name']=='mathlib')=='0df444a360eaa60ab8c11dca51a86af692955474'\nPIN\n"
+        },
+        {
+          "name": "Restore existing fork cache if present",
+          "uses": "actions/cache/restore@v4",
+          "id": "cache",
+          "with": {
+            "path": "/mnt/oma/elan\n/mnt/oma/fc/.lake\n",
+            "key": "lean-mnt-v1-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Download pinned Lean and Mathlib on GitHub runner",
+          "env": {
+            "CACHE_HIT": "${{ steps.cache.outputs.cache-hit }}"
+          },
+          "run": "set -euo pipefail\necho \"$ELAN_HOME/bin\" >> \"$GITHUB_PATH\"\nretry() { for attempt in 1 2 3 4; do \"$@\" && return 0; echo \"setup attempt $attempt failed\"; sleep $((attempt * 20)); done; return 1; }\nif [ \"$CACHE_HIT\" != true ]; then\n  if [ ! -x \"$ELAN_HOME/bin/lake\" ]; then\n    retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o \"$RUNNER_TEMP/elan-init.sh\"\n    retry sh \"$RUNNER_TEMP/elan-init.sh\" -y --default-toolchain none\n  fi\n  cd \"$OMA_FC\"\n  retry \"$ELAN_HOME/bin/lake\" exe cache get\nfi\ncd \"$OMA_FC\"\n\"$ELAN_HOME/bin/lean\" --version\ndf -h / /mnt\nfree -m\ntest \"$(git -C \"$OMA_FC/.lake/packages/mathlib\" rev-parse HEAD)\" = 0df444a360eaa60ab8c11dca51a86af692955474\n"
+        },
+        {
+          "name": "Restore previously compiled canonical imports",
+          "id": "imports_cache",
+          "uses": "actions/cache/restore@v4",
+          "with": {
+            "path": "/mnt/oma/fc/.lake/build",
+            "key": "oma-minimum79-81a3fb8008e43c420cbd480613f289dbc845415b-9097e2f90e66d2f6244209cb1c07f7120d17ec53",
+            "restore-keys": "oma-helper-imports-v2-81a3fb8008e43c420cbd480613f289dbc845415b-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Build the exact frozen canonical parent",
+          "id": "imports",
+          "run": "set -euo pipefail\npython3 -I - <<'COPY'\nfrom pathlib import Path\nimport os,re,shutil\nroot=Path(os.environ['GITHUB_WORKSPACE']);fc=Path(os.environ['OMA_FC'])\nfor directory,prefix,library in [('reductions','R_','OMAReductions'),('statements','S_','OMAStatements')]:\n    dest=fc/library;dest.mkdir(exist_ok=True)\n    for source in sorted((root/directory).glob('*.lean')):\n        shutil.copyfile(source,dest/(prefix+re.sub(r'[^A-Za-z0-9]','_',source.stem)+'.lean'))\n    lake=fc/'lakefile.toml';text=lake.read_text()\n    if 'name = \"'+library+'\"' not in text:\n        lake.write_text(text+'\\n[[lean_lib]]\\nname = \"'+library+'\"\\nglobs = [\"'+library+'.+\"]\\n')\nCOPY\ncd \"$OMA_FC\"\n/usr/bin/time -v timeout 1200 lake build OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H3_R1_H2_R3_H2_R1_H2_R1_H3_R1 2>&1 | tee \"$GITHUB_WORKSPACE/diagnostics/imports.log\"\nlake build --no-build OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H3_R1_H2_R3_H2_R1_H2_R1_H3_R1\n"
+        },
+        {
+          "name": "Cache verified canonical imports for subsequent helper fixes",
+          "if": "steps.imports.outcome == 'success' && steps.imports_cache.outputs.cache-hit != 'true'",
+          "uses": "actions/cache/save@v4",
+          "with": {
+            "path": "/mnt/oma/fc/.lake/build",
+            "key": "oma-minimum79-81a3fb8008e43c420cbd480613f289dbc845415b-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Compile research helpers and print their axiom dependencies",
+          "id": "helpers",
+          "run": "set +e\nset -uo pipefail\ncp diagnostics/Erdos1052FiveRepeatOrdinaryFortyThreeDiagnostic.lean \"$OMA_FC/Erdos1052FiveRepeatOrdinaryFortyThreeDiagnostic.lean\"\ncd \"$OMA_FC\"\n/usr/bin/time -v timeout -k 20 1200 lake env lean --profile Erdos1052FiveRepeatOrdinaryFortyThreeDiagnostic.lean 2>&1 | tee \"$GITHUB_WORKSPACE/diagnostics/helpers.log\"\nrc=${PIPESTATUS[0]}\nprintf '%s\\n' \"$rc\" > \"$GITHUB_WORKSPACE/diagnostics/helpers-exit.txt\"\nexit \"$rc\"\n"
+        },
+        {
+          "name": "Audit every requested helper theorem",
+          "if": "always()",
+          "run": "python3 -I - <<'AUDIT'\nfrom pathlib import Path\nimport hashlib,json,re,sys\nroot=Path('diagnostics');source=root/'Erdos1052FiveRepeatOrdinaryFortyThreeDiagnostic.lean'\nexpected=['Erdos1052FiveRepeatCharacterMass.smooth_char_bound', 'Erdos1052FiveRepeatPartialSupport.correction_bound', 'Erdos1052FiveRepeatPartialSupport.remaining_character_bound', 'Erdos1052FiveRepeatAllCore.refute_with_cert', 'Erdos1052FiveRepeatAllCore.basic_facts', 'Erdos1052FiveRepeatPrefix.refute_by_next', 'Erdos1052FiveRepeatPrefix.remainder', 'Erdos1052FiveRepeatNoOrdinary13.ordinary_not_of_mem', 'Erdos1052FiveRepeatOrdinaryStructure.ordinary_facts', 'Erdos1052FiveRepeatOrdinaryStructure.pair_successors_dvd', 'Erdos1052FiveRepeatOrdinaryStructure.ordinary_source_unique', 'Erdos1052FiveRepeatOrdinaryStructure.ban_seven', 'Erdos1052FiveRepeatOrdinaryStructure.repeated_blocks_source', 'Erdos1052FiveRepeatOrdinaryStructure.eleven_two_blocks_sixty_one', 'Erdos1052FiveRepeatOrdinaryStructure.ordinary_forty_three_forces_eleven', 'Erdos1052FiveRepeatNoOrdinary43.check_refutes', 'Erdos1052FiveRepeatForceOrdinary43.ordinary_forty_three_mem', 'Erdos1052FiveRepeatForceOrdinary43.eleven_mem', 'Erdos1052FiveRepeatOrdinaryFortyThreeDiagnostic.conditional_exact']\ntargets=re.findall(r'^#print axioms (.+)$',source.read_text(),re.M)\nlog=(root/'helpers.log').read_text() if (root/'helpers.log').exists() else ''\nallowed={'propext','Classical.choice','Quot.sound'}\ndef audit(target,text):\n    m=re.search(r\"'\"+re.escape(target)+r\"' depends on axioms: \\[(.*?)\\]\",text,re.S)\n    axioms={a.strip() for a in m.group(1).replace('\\n',' ').split(',') if a.strip()} if m else None\n    empty=\"'\"+target+\"' does not depend on any axioms\" in text\n    return {'axioms':sorted(axioms) if axioms is not None else [],'accepted_axioms':empty or axioms is not None and axioms<=allowed}\nassert audit('test',\"'test' depends on axioms: [propext, Classical.choice, Quot.sound]\")['accepted_axioms']\nassert audit('test',\"'test' does not depend on any axioms\")['accepted_axioms']\nassert not audit('test',\"'test' depends on axioms: [sorryAx]\")['accepted_axioms']\nassert not audit('test','')['accepted_axioms']\nresults={t:audit(t,log) for t in targets}\nrc=(root/'helpers-exit.txt').read_text().strip() if (root/'helpers-exit.txt').exists() else 'missing'\nerrors=bool(re.search(r'(?m)^.*(?:\\.lean:\\d+:\\d+: error(?:\\([^)]*\\))?:|^error(?:\\([^)]*\\))?:)',log))\nok=rc=='0' and targets==expected and not errors and all(r['accepted_axioms'] for r in results.values())\nok=ok and hashlib.sha256(source.read_bytes()).hexdigest()=='d2be4d470b6113a95544480bc1527b6aaf90da349eca99a49eae5f2307544597'\nreport={'scope':'Conditional ordinary43 and repeated11 from six original hypotheses plus7notS andordinary13. No complete classification is asserted.','all_helpers_compile':ok,'compile_exit':rc,'error_detected':errors,'project_commit':'81a3fb8008e43c420cbd480613f289dbc845415b','fc_commit':'9097e2f90e66d2f6244209cb1c07f7120d17ec53','mathlib_commit':'0df444a360eaa60ab8c11dca51a86af692955474','source_sha256':'d2be4d470b6113a95544480bc1527b6aaf90da349eca99a49eae5f2307544597','theorems':results}\n(root/'helpers-verdict.json').write_text(json.dumps(report,indent=2)+'\\n')\nprint(json.dumps(report),flush=True)\nsys.exit(0 if ok else 1)\nAUDIT\n"
+        },
+        {
+          "name": "Upload helper diagnostics",
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "five-repeat-ordinary-fortythree-diagnostics",
+            "path": "diagnostics/",
+            "retention-days": 7,
+            "if-no-files-found": "warn"
+          }
+        }
+      ]
+    }
+  }
+}
