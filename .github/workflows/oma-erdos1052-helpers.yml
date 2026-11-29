@@ -43,7 +43,7 @@
         },
         {
           "name": "Read fixed research helper source",
-          "run": "set -euo pipefail\nmkdir -p diagnostics\n git fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ngit show FETCH_HEAD:diagnostics/Erdos1052ResearchHelpersV84.lean > diagnostics/OMADiagnosticHelpersV84.lean\nprintf '%s  %s\\n' 77b11628814bf766de4ab600f67ec8be36ec935f2a37ec750969ddc244d27fe3 diagnostics/OMADiagnosticHelpersV84.lean | sha256sum --check -\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/helper-commit.txt\n"
+          "run": "set -euo pipefail\nmkdir -p diagnostics\n git fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ngit show FETCH_HEAD:diagnostics-src/Erdos1052ResearchHelpersV84.lean > diagnostics/OMADiagnosticHelpersV84.lean\nprintf '%s  %s\\n' 77b11628814bf766de4ab600f67ec8be36ec935f2a37ec750969ddc244d27fe3 diagnostics/OMADiagnosticHelpersV84.lean | sha256sum --check -\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/helper-commit.txt\n"
         },
         {
           "name": "Prepare pinned formal-conjectures",
