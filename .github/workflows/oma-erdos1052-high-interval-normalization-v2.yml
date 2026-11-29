@@ -1,0 +1,115 @@
+{
+  "name": "erdos1052-high-interval-normalization-v2",
+  "run-name": "Check high Fermat interval normalization and its reduction",
+  "on": {
+    "push": {
+      "branches": [
+        "oma/diagnostic-erdos1052"
+      ],
+      "paths": [
+        ".github/workflows/oma-erdos1052-high-interval-normalization-v2.yml"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "erdos1052-high-interval-normalization-v2",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "hash-certificate": {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 90,
+      "env": {
+        "ELAN_HOME": "/mnt/oma/elan",
+        "OMA_FC": "/mnt/oma/fc",
+        "LEAN_NUM_THREADS": "1",
+        "HELPER_COMMIT": "7cf666e840dd881556fd925d43971bee2c43bd65",
+        "FC_COMMIT": "9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+      },
+      "steps": [
+        {
+          "name": "Read pinned public project checker",
+          "uses": "actions/checkout@v4",
+          "with": {
+            "repository": "lefttosolve2/open-math-agents",
+            "ref": "1d213f09ff9703da79f5b96896fd87d1795c032d",
+            "persist-credentials": false,
+            "fetch-depth": 1,
+            "sparse-checkout": "tools\ndata\nreductions\nstatements\n"
+          }
+        },
+        {
+          "name": "Read exact canonical ancestors, reduction and normalization proof",
+          "run": "set -euo pipefail\nmkdir -p proofs reductions diagnostics\ngit fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/proof-commit.txt\npython3 -I - <<'PIN'\nfrom pathlib import Path\nimport hashlib,json,subprocess\npins = {'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H3.R1.H3.R1.lean': 'c0adc029b3f30947e228d8e4d04dd3d118b2563c4d92f485e6b524e26e77f942', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H3.R1.H3.R1.H2.R3.lean': '1689e74b7cb7443e38c296f290cfd5cda801abeacceb644a332dcee7d25e2ba5', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H3.R1.lean': '9f4bf8919d8d1fb310d04da4d2b1021ff4037a6a42fdecf97b19293d92dd2d97', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H3.R1.H3.R1.H2.R3.H2.R1.lean': '127fc3db97d2e6e7f9aacf27b6de02befa95e342243a918eeeb240f410c3d037', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H3.R1.H3.R1.H2.R3.H2.R1.H1.lean': '3ac37c01d8bb91bf8a0abd7dff0cc72e489d0d0d497a0755e7cbb1c0834cdfd9'}\nfor p,want in pins.items():\n b=subprocess.check_output(['git','show','FETCH_HEAD:'+p]);got=hashlib.sha256(b).hexdigest()\n assert got==want,(p,got,want)\n dest=Path(p);dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(b)\nPath('diagnostics/source-pins.json').write_text(json.dumps(pins,indent=2))\nprint('HASH-PINNED',len(pins),'files',flush=True)\nPIN\n"
+        },
+        {
+          "name": "Prepare pinned formal-conjectures",
+          "run": "set -euo pipefail\nsudo mkdir -p /mnt/oma\nsudo chown \"$(id -u):$(id -g)\" /mnt/oma\ngit init -q \"$OMA_FC\"\ngit -C \"$OMA_FC\" remote add origin https://github.com/google-deepmind/formal-conjectures\ngit -C \"$OMA_FC\" fetch -q --depth 1 origin \"$FC_COMMIT\"\ngit -C \"$OMA_FC\" checkout -q FETCH_HEAD\ntest \"$(cat \"$OMA_FC/lean-toolchain\")\" = leanprover/lean4:v4.33.1\n"
+        },
+        {
+          "name": "Restore existing fork cache if present",
+          "uses": "actions/cache/restore@v4",
+          "id": "cache",
+          "with": {
+            "path": "/mnt/oma/elan\n/mnt/oma/fc/.lake\n",
+            "key": "lean-mnt-v1-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Download pinned Lean and Mathlib on GitHub runner",
+          "env": {
+            "CACHE_HIT": "${{ steps.cache.outputs.cache-hit }}"
+          },
+          "run": "set -euo pipefail\necho \"$ELAN_HOME/bin\" >> \"$GITHUB_PATH\"\nretry() { for attempt in 1 2 3 4; do \"$@\" && return 0; echo \"setup attempt $attempt failed\"; sleep $((attempt * 20)); done; return 1; }\nif [ \"$CACHE_HIT\" != true ]; then\n  if [ ! -x \"$ELAN_HOME/bin/lake\" ]; then\n    retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o \"$RUNNER_TEMP/elan-init.sh\"\n    retry sh \"$RUNNER_TEMP/elan-init.sh\" -y --default-toolchain none\n  fi\n  cd \"$OMA_FC\"\n  retry \"$ELAN_HOME/bin/lake\" exe cache get\nfi\ncd \"$OMA_FC\"\n\"$ELAN_HOME/bin/lean\" --version\ndf -h / /mnt\nfree -m\n"
+        },
+        {
+          "name": "Restore previously compiled canonical imports",
+          "id": "imports_cache",
+          "uses": "actions/cache/restore@v4",
+          "with": {
+            "path": "/mnt/oma/fc/.lake/build",
+            "key": "oma-high-interval-7924c427e03bc0dfb4a02116a045c06097b10ffc4ae956ca2582962871a516ca-9097e2f90e66d2f6244209cb1c07f7120d17ec53",
+            "restore-keys": "oma-helper-imports-v3-e7-1d213f09ff9703da79f5b96896fd87d1795c032d-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Build exact canonical import with visible logs",
+          "id": "imports",
+          "run": "set -euo pipefail\npython3 -I - <<'COPY'\nfrom pathlib import Path\nimport os,re,shutil\nroot=Path(os.environ['GITHUB_WORKSPACE']);fc=Path(os.environ['OMA_FC'])\nfor directory,prefix,library in [('reductions','R_','OMAReductions'),('statements','S_','OMAStatements')]:\n    dest=fc/library;dest.mkdir(exist_ok=True)\n    for source in (root/directory).glob('*.lean'):\n        shutil.copyfile(source,dest/(prefix+re.sub(r'[^A-Za-z0-9]','_',source.stem)+'.lean'))\n    lake=fc/'lakefile.toml';text=lake.read_text()\n    if 'name = \"'+library+'\"' not in text:\n        lake.write_text(text+'\\n[[lean_lib]]\\nname = \"'+library+'\"\\nglobs = [\"'+library+'.+\"]\\n')\nCOPY\ncd \"$OMA_FC\"\n/usr/bin/time -v timeout 1200 lake build OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H2_R1_H3_R1_H3_R1_H2_R3_H2_R1 2>&1 | tee \"$GITHUB_WORKSPACE/diagnostics/imports.log\"\n"
+        },
+        {
+          "name": "Cache verified canonical imports for subsequent helper fixes",
+          "if": "steps.imports.outcome == 'success' && steps.imports_cache.outputs.cache-hit != 'true'",
+          "uses": "actions/cache/save@v4",
+          "with": {
+            "path": "/mnt/oma/fc/.lake/build",
+            "key": "oma-high-interval-7924c427e03bc0dfb4a02116a045c06097b10ffc4ae956ca2582962871a516ca-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Run both unmodified project checks with immediate axiom verdicts",
+          "run": "set -euo pipefail\nexport PATH=\"$ELAN_HOME/bin:$PATH\"\npython3 -I - <<'CHECK'\nfrom pathlib import Path\nimport json,re,subprocess,sys\nallowed={'propext','Classical.choice','Quot.sound'}\nok=True\nfiles=['reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H3.R1.H3.R1.H2.R3.H2.R1.lean', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H3.R1.H3.R1.H2.R3.H2.R1.H1.lean']\nfor index,name in enumerate(files):\n out=f'diagnostics/verdict-{index}.json'\n r=subprocess.run(['/usr/bin/time','-v','bash','tools/check.sh',name,out])\n if not Path(out).exists():\n  print(name+': no verdict',flush=True);ok=False;continue\n d=json.loads(Path(out).read_text());print(json.dumps(d),flush=True)\n hits=re.findall(r\"'([^']+)' depends on axioms: \\[([^\\]]*)\\]\",d.get('log',''))\n target=[s for n,s in hits if n==d.get('theorem')]\n axiom_ok=bool(target) and all({v.strip() for v in s.split(',') if v.strip()}<=allowed for s in target)\n ok &= r.returncode==0 and d.get('verdict')=='accepted' and axiom_ok\n print(json.dumps({'file':name,'allowed_axioms':axiom_ok}),flush=True)\nsys.exit(0 if ok else 1)\nCHECK\n"
+        },
+        {
+          "name": "Collect official verdicts",
+          "if": "always()",
+          "run": "python3 -I - <<'READ'\nfrom pathlib import Path\nimport json\nvalues=[json.loads(p.read_text()) for p in sorted(Path('diagnostics').glob('verdict-*.json'))]\nPath('diagnostics/all-verdicts.json').write_text(json.dumps(values,indent=2))\nprint(json.dumps([{k:v.get(k) for k in ['file','verdict','reason']} for v in values]))\nREAD\n"
+        },
+        {
+          "name": "Upload full-proof verdict",
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "erdos1052-high-interval-normalization-v2",
+            "path": "diagnostics/",
+            "retention-days": 7,
+            "if-no-files-found": "warn"
+          }
+        }
+      ]
+    }
+  }
+}
