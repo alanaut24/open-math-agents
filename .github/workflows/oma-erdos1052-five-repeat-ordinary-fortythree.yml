@@ -1,6 +1,6 @@
 {
   "name": "erdos1052-five-repeat-ordinary-fortythree",
-  "run-name": "Check conditional ordinary43 and repeated11",
+  "run-name": "Check ordinary forty-three forcing after startup retry",
   "on": {
     "push": {
       "branches": [
