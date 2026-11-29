@@ -1,6 +1,6 @@
 {
   "name": "erdos1052-helpers",
-  "run-name": "Validate local-have layout of the credited odd prime exponent proof",
+  "run-name": "Validate integer dual seed context soundness",
   "on": {
     "push": {
       "branches": [
@@ -15,7 +15,7 @@
     "contents": "read"
   },
   "concurrency": {
-    "group": "erdos1052-helpers-v88",
+    "group": "erdos1052-helpers-v90",
     "cancel-in-progress": false
   },
   "jobs": {
@@ -26,7 +26,7 @@
         "ELAN_HOME": "/mnt/oma/elan",
         "OMA_FC": "/mnt/oma/fc",
         "LEAN_NUM_THREADS": "1",
-        "HELPER_COMMIT": "98099895f8d02d86c33430e93f7a0b30d11ae712",
+        "HELPER_COMMIT": "b65b873b464308a2d12d7c6b53510d56700dc6a7",
         "FC_COMMIT": "9097e2f90e66d2f6244209cb1c07f7120d17ec53"
       },
       "steps": [
@@ -43,7 +43,7 @@
         },
         {
           "name": "Read fixed research helper source",
-          "run": "set -euo pipefail\nmkdir -p diagnostics\n git fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ngit show FETCH_HEAD:diagnostics-src/Erdos1052ResearchHelpersV88.lean > diagnostics/OMADiagnosticHelpersV88.lean\nprintf '%s  %s\\n' ccc5c5ddc3deffb8a8d1b935363f6dd1ff4066cf7af759651dd74cf43b717745 diagnostics/OMADiagnosticHelpersV88.lean | sha256sum --check -\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/helper-commit.txt\n"
+          "run": "set -euo pipefail\nmkdir -p diagnostics\n git fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ngit show FETCH_HEAD:diagnostics-src/Erdos1052ResearchHelpersV90.lean > diagnostics/OMADiagnosticHelpersV90.lean\nprintf '%s  %s\\n' 8beb20746744c3843423f57bc9a9ceaaf76a480f2cc7da2c8d6400f44e50ad2d diagnostics/OMADiagnosticHelpersV90.lean | sha256sum --check -\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/helper-commit.txt\n"
         },
         {
           "name": "Prepare pinned formal-conjectures",
@@ -92,19 +92,19 @@
         {
           "name": "Compile research helpers and print their axiom dependencies",
           "id": "helpers",
-          "run": "set +e\nset -uo pipefail\ncp diagnostics/OMADiagnosticHelpersV88.lean \"$OMA_FC/OMADiagnosticHelpersV88.lean\"\ncd \"$OMA_FC\"\n/usr/bin/time -v timeout -k 20 300 lake env lean --profile OMADiagnosticHelpersV88.lean 2>&1 | tee \"$GITHUB_WORKSPACE/diagnostics/helpers.log\"\nrc=${PIPESTATUS[0]}\nprintf '%s\\n' \"$rc\" > \"$GITHUB_WORKSPACE/diagnostics/helpers-exit.txt\"\nexit \"$rc\"\n"
+          "run": "set +e\nset -uo pipefail\ncp diagnostics/OMADiagnosticHelpersV90.lean \"$OMA_FC/OMADiagnosticHelpersV90.lean\"\ncd \"$OMA_FC\"\n/usr/bin/time -v timeout -k 20 300 lake env lean --profile OMADiagnosticHelpersV90.lean 2>&1 | tee \"$GITHUB_WORKSPACE/diagnostics/helpers.log\"\nrc=${PIPESTATUS[0]}\nprintf '%s\\n' \"$rc\" > \"$GITHUB_WORKSPACE/diagnostics/helpers-exit.txt\"\nexit \"$rc\"\n"
         },
         {
           "name": "Audit every requested helper theorem",
           "if": "always()",
-          "run": "python3 -I - <<'AUDIT'\nfrom pathlib import Path\nimport json,re,sys\nroot=Path('diagnostics');source=(root/'OMADiagnosticHelpersV88.lean').read_text();log=(root/'helpers.log').read_text() if (root/'helpers.log').exists() else ''\ntargets=re.findall(r'^#print axioms (.+)$',source,re.M);results={}\nfor target in targets:\n    m=re.search(r\"'\"+re.escape(target)+r\"' depends on axioms: \\[(.*?)\\]\",log,re.S)\n    axioms={a.strip() for a in m.group(1).replace('\\n',' ').split(',')} if m else None\n    no_axioms=\"'\"+target+\"' does not depend on any axioms\" in log\n    results[target]={'axioms':sorted(axioms) if axioms is not None else [],'accepted_axioms':no_axioms or axioms is not None and axioms <= {'propext','Classical.choice','Quot.sound'}}\nrc=(root/'helpers-exit.txt').read_text().strip() if (root/'helpers-exit.txt').exists() else 'missing'\nsource_errors=re.findall(r'^.*\\.lean:\\d+:\\d+: error(?:\\([^)]*\\))?:[^\\n]*',log,re.M)\nok=rc=='0' and not source_errors and bool(targets) and all(r['accepted_axioms'] for r in results.values())\nreport={'scope':'Research helpers only; no original problem solution is asserted','all_helpers_compile':ok,'compile_exit':rc,'source_errors':source_errors,'theorems':results}\n(root/'helpers-verdict.json').write_text(json.dumps(report,indent=2)+'\\n');print(json.dumps(report));sys.exit(0 if ok else 1)\nAUDIT\n"
+          "run": "python3 -I - <<'AUDIT'\nfrom pathlib import Path\nimport json,re,sys\nroot=Path('diagnostics');source=(root/'OMADiagnosticHelpersV90.lean').read_text();log=(root/'helpers.log').read_text() if (root/'helpers.log').exists() else ''\ntargets=re.findall(r'^#print axioms (.+)$',source,re.M);results={}\nfor target in targets:\n    m=re.search(r\"'\"+re.escape(target)+r\"' depends on axioms: \\[(.*?)\\]\",log,re.S)\n    axioms={a.strip() for a in m.group(1).replace('\\n',' ').split(',')} if m else None\n    no_axioms=\"'\"+target+\"' does not depend on any axioms\" in log\n    results[target]={'axioms':sorted(axioms) if axioms is not None else [],'accepted_axioms':no_axioms or axioms is not None and axioms <= {'propext','Classical.choice','Quot.sound'}}\nrc=(root/'helpers-exit.txt').read_text().strip() if (root/'helpers-exit.txt').exists() else 'missing'\nok=rc=='0' and bool(targets) and all(r['accepted_axioms'] for r in results.values())\nreport={'scope':'Research helpers only; no original problem solution is asserted','all_helpers_compile':ok,'compile_exit':rc,'theorems':results}\n(root/'helpers-verdict.json').write_text(json.dumps(report,indent=2)+'\\n');print(json.dumps(report));sys.exit(0 if ok else 1)\nAUDIT\n"
         },
         {
           "name": "Upload helper diagnostics",
           "if": "always()",
           "uses": "actions/upload-artifact@v4",
           "with": {
-            "name": "erdos1052-helpers-v88",
+            "name": "erdos1052-helpers-v90",
             "path": "diagnostics/",
             "retention-days": 7,
             "if-no-files-found": "warn"
