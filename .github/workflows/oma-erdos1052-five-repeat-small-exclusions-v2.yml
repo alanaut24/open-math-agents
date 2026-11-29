@@ -1,6 +1,6 @@
 {
   "name": "erdos1052-five-repeat-small-exclusions-v2",
-  "run-name": "Check repeated-seven/thirteen exclusions and exponent nineteen",
+  "run-name": "Check corrected small-prime exclusions after startup retry",
   "on": {
     "push": {
       "branches": [
