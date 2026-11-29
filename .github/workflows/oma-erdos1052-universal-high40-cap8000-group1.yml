@@ -1,0 +1,384 @@
+{
+  "name": "oma-erdos1052-universal-high40-cap8000-group1",
+  "run-name": "Cap8000 group 1: exact official checks under6GiB",
+  "on": {
+    "push": {
+      "branches": [
+        "oma/diagnostic-erdos1052"
+      ],
+      "paths": [
+        ".github/workflows/oma-erdos1052-universal-high40-cap8000-group1.yml"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "oma-erdos1052-universal-high40-cap8000-group1",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "prepare-imports": {
+      "name": "Prepare all exact canonical reductions once",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 90,
+      "env": {
+        "ELAN_HOME": "/mnt/oma/elan",
+        "OMA_FC": "/mnt/oma/fc",
+        "LEAN_NUM_THREADS": "1",
+        "FC_COMMIT": "9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+      },
+      "steps": [
+        {
+          "name": "Read pinned public project checker",
+          "uses": "actions/checkout@v4",
+          "with": {
+            "repository": "lefttosolve2/open-math-agents",
+            "ref": "81a3fb8008e43c420cbd480613f289dbc845415b",
+            "persist-credentials": false,
+            "fetch-depth": 1,
+            "sparse-checkout": "tools\ndata\nreductions\nstatements\n"
+          }
+        },
+        {
+          "name": "Verify and materialize pinned factored sources",
+          "run": "set -euo pipefail\nmkdir -p proofs reductions diagnostics\ntest \"${#HELPER_COMMIT}\" = 40\ngit fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$HELPER_COMMIT\"\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/source-commit.txt\npython3 -I - <<'PIN'\nfrom pathlib import Path\nimport base64,gzip,hashlib,json,os,re,subprocess\nPIN={'path': 'diagnostics-data/high40-cap8000/index.json.gz.b64', 'sha256': '23bf28eedafd4ad49a69ba80669b9cb132d5de4b528d28b1f643b6ede504de8e', 'bytes': 88229}\nsha=lambda b:hashlib.sha256(b).hexdigest()\ndef read(pin):\n raw=subprocess.check_output(['git','show','FETCH_HEAD:'+pin['path']])\n assert len(raw)==pin['bytes'] and sha(raw)==pin['sha256'],pin['path']\n return json.loads(gzip.decompress(base64.b64decode(raw,validate=False)))\nidx=read(PIN)\nassert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()==idx['project_commit']\nassert subprocess.check_output(['git','rev-parse','HEAD:data/catalog.json'],text=True).strip()=='dfdf3b5d704e110e83e6559721093cfcd7b338d3'\nassert json.loads(Path('data/catalog.json').read_text())['meta']['upstreamCommit']==idx['fc_commit']\nfor path,want in {**idx['parents'],**idx['checker']}.items():assert sha(Path(path).read_bytes())==want,path\ncase=os.environ.get('CASE_NAME','')\nneeded=set(idx['files']) if not case else {p for p in idx['files']if p.startswith('reductions/')}\nif case:\n item=idx['cases'][case];needed.add(item['file']);Path('diagnostics/check-meta.json').write_text(json.dumps(item))\ncommon=read(idx['common']);assert all(sha(v.encode())==k for k,v in common.items())\nfor pin in idx['shards']:\n names={p for p in needed if idx['files'][p]['shard']==pin['path']}\n if not names:continue\n part=read(pin)\n for name in names:\n  assert re.fullmatch(r'(reductions|proofs)/[A-Za-z0-9_.]+[.]lean',name),name\n  value=''.join(common[z['ref']]if isinstance(z,dict)else z for z in part[name]).encode()\n  meta=idx['files'][name];assert len(value)==meta['bytes']and sha(value)==meta['sha256'],name\n  p=Path(name);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(value)\nmodules={}\nfor folder,lib,prefix in [('reductions','OMAReductions','R_'),('statements','OMAStatements','S_')]:\n for p in sorted(Path(folder).glob('*.lean')):modules[lib+'.'+prefix+re.sub(r'[^A-Za-z0-9]','_',p.stem)]=p\nclosure={}\ndef visit(module):\n if not module.startswith(('OMAReductions.','OMAStatements.')):return\n if module in closure:return\n p=modules[module];name=str(p);want=idx['files'].get(name,{}).get('sha256',idx['parents'].get(name));assert want and sha(p.read_bytes())==want,('unfrozen import',name)\n closure[module]={'path':name,'sha256':want}\n for line in p.read_text().splitlines():\n  if line.startswith('import '):\n   for other in line.split()[1:]:visit(other)\nfor module in idx['canonical_modules']:visit(module)\nassert len(closure)==178\nPath('diagnostics/canonical-imports.json').write_text(json.dumps(closure,indent=2))\nPath('diagnostics/source-index.json').write_text(json.dumps(idx,indent=2))\nPath('diagnostics/canonical-build-targets.txt').write_text('\\n'.join(idx['canonical_modules'])+'\\n')\nif case:assert Path(item['file']).read_text().splitlines()[0]=='import '+item['import']\nprint('Verified',len(needed),'exact reconstructed files and',len(closure),'canonical imports',flush=True)\nPIN\nsha256sum tools/check.sh tools/lint.py > diagnostics/checker-before.txt\n"
+        },
+        {
+          "name": "Prepare pinned formal-conjectures",
+          "run": "set -euo pipefail\nsudo mkdir -p /mnt/oma\nsudo chown \"$(id -u):$(id -g)\" /mnt/oma\ngit init -q \"$OMA_FC\"\ngit -C \"$OMA_FC\" remote add origin https://github.com/google-deepmind/formal-conjectures\ngit -C \"$OMA_FC\" fetch -q --depth 1 origin \"$FC_COMMIT\"\ngit -C \"$OMA_FC\" checkout -q FETCH_HEAD\ntest \"$(cat \"$OMA_FC/lean-toolchain\")\" = leanprover/lean4:v4.33.1\n"
+        },
+        {
+          "name": "Restore existing fork cache if present",
+          "uses": "actions/cache/restore@v4",
+          "id": "cache",
+          "with": {
+            "path": "/mnt/oma/elan\n/mnt/oma/fc/.lake\n",
+            "key": "lean-mnt-v1-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Download pinned Lean and Mathlib on GitHub runner",
+          "env": {
+            "CACHE_HIT": "${{ steps.cache.outputs.cache-hit }}"
+          },
+          "run": "set -euo pipefail\necho \"$ELAN_HOME/bin\" >> \"$GITHUB_PATH\"\nretry() { for attempt in 1 2 3 4; do \"$@\" && return 0; echo \"setup attempt $attempt failed\"; sleep $((attempt * 20)); done; return 1; }\nif [ \"$CACHE_HIT\" != true ]; then\n  if [ ! -x \"$ELAN_HOME/bin/lake\" ]; then\n    retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o \"$RUNNER_TEMP/elan-init.sh\"\n    retry sh \"$RUNNER_TEMP/elan-init.sh\" -y --default-toolchain none\n  fi\n  cd \"$OMA_FC\"\n  retry \"$ELAN_HOME/bin/lake\" exe cache get\nfi\ncd \"$OMA_FC\"\n\"$ELAN_HOME/bin/lean\" --version\ndf -h / /mnt\nfree -m\n"
+        },
+        {
+          "name": "Restore previously compiled canonical imports",
+          "id": "imports_cache",
+          "uses": "actions/cache/restore@v4",
+          "with": {
+            "path": "/mnt/oma/fc/.lake/build",
+            "key": "oma-high40-cap8000-8da532f73c684ccadbbaf59166289acc25e8640bf819730066f34bb5bb7db2c4",
+            "restore-keys": "oma-high40-first-layer-3833025d700477454bc3dd01dba44b187b94a621c3447cbd83b4a23c371b8014"
+          }
+        },
+        {
+          "name": "Build exact canonical import with visible logs",
+          "id": "imports",
+          "run": "set -euo pipefail\npython3 -I - <<'COPY'\nfrom pathlib import Path\nimport os,re,shutil\nroot=Path(os.environ['GITHUB_WORKSPACE']);fc=Path(os.environ['OMA_FC'])\nfor directory,prefix,library in [('reductions','R_','OMAReductions'),('statements','S_','OMAStatements')]:\n    dest=fc/library;dest.mkdir(exist_ok=True)\n    for source in sorted((root/directory).glob('*.lean')):\n        shutil.copyfile(source,dest/(prefix+re.sub(r'[^A-Za-z0-9]','_',source.stem)+'.lean'))\n    lake=fc/'lakefile.toml';text=lake.read_text()\n    if 'name = \"'+library+'\"' not in text:\n        lake.write_text(text+'\\n[[lean_lib]]\\nname = \"'+library+'\"\\nglobs = [\"'+library+'.+\"]\\n')\nCOPY\ncd \"$OMA_FC\"\nmapfile -t modules < \"$GITHUB_WORKSPACE/diagnostics/canonical-build-targets.txt\"\n/usr/bin/time -v timeout -k 20 3600 lake build \"${modules[@]}\" 2>&1 | tee \"$GITHUB_WORKSPACE/diagnostics/imports.log\"\n"
+        },
+        {
+          "name": "Cache verified canonical imports for subsequent helper fixes",
+          "if": "steps.imports.outcome == 'success' && steps.imports_cache.outputs.cache-hit != 'true'",
+          "uses": "actions/cache/save@v4",
+          "with": {
+            "path": "/mnt/oma/fc/.lake/build",
+            "key": "oma-high40-cap8000-8da532f73c684ccadbbaf59166289acc25e8640bf819730066f34bb5bb7db2c4"
+          }
+        },
+        {
+          "name": "Upload full-proof verdict",
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "high40-cap8000-canonical-imports",
+            "path": "diagnostics/",
+            "retention-days": 7,
+            "if-no-files-found": "warn"
+          }
+        }
+      ]
+    },
+    "official-check": {
+      "name": "Official cap8000 ${{ matrix.case }}",
+      "needs": "prepare-imports",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 75,
+      "env": {
+        "ELAN_HOME": "/mnt/oma/elan",
+        "OMA_FC": "/mnt/oma/fc",
+        "LEAN_NUM_THREADS": "1",
+        "FC_COMMIT": "9097e2f90e66d2f6244209cb1c07f7120d17ec53",
+        "CASE_NAME": "${{ matrix.case }}"
+      },
+      "strategy": {
+        "fail-fast": false,
+        "max-parallel": 6,
+        "matrix": {
+          "case": [
+            "leaf_H9",
+            "leaf_H84",
+            "leaf_H165",
+            "leaf_H186",
+            "leaf_H16",
+            "leaf_H157",
+            "leaf_H69",
+            "leaf_H72",
+            "leaf_H114",
+            "leaf_H38",
+            "leaf_H217",
+            "leaf_H150",
+            "leaf_H180",
+            "leaf_H34",
+            "leaf_H76",
+            "leaf_H42",
+            "leaf_H14",
+            "leaf_H94",
+            "leaf_H80",
+            "leaf_H143",
+            "leaf_H106",
+            "leaf_H224",
+            "leaf_H153",
+            "leaf_H75",
+            "leaf_H162",
+            "leaf_H218",
+            "leaf_H222",
+            "leaf_H120",
+            "leaf_H158",
+            "leaf_H61",
+            "leaf_H121",
+            "leaf_H18",
+            "leaf_H92",
+            "leaf_H176",
+            "leaf_H3",
+            "leaf_H124",
+            "leaf_H68",
+            "leaf_H101",
+            "leaf_H202",
+            "leaf_H8",
+            "leaf_H167",
+            "leaf_H89",
+            "leaf_H81",
+            "leaf_H51",
+            "leaf_H178",
+            "leaf_H166",
+            "leaf_H117",
+            "leaf_H108",
+            "leaf_H37",
+            "leaf_H135",
+            "leaf_H198",
+            "leaf_H175",
+            "leaf_H185",
+            "leaf_H192",
+            "leaf_H67",
+            "leaf_H20",
+            "leaf_H206",
+            "leaf_H177",
+            "leaf_H195",
+            "leaf_H216",
+            "leaf_H40",
+            "leaf_H41",
+            "leaf_H91",
+            "leaf_H226",
+            "leaf_H173",
+            "leaf_H105",
+            "leaf_H189",
+            "leaf_H52",
+            "leaf_H85",
+            "leaf_H86",
+            "leaf_H7",
+            "leaf_H214",
+            "leaf_H230",
+            "leaf_H141",
+            "leaf_H193",
+            "leaf_H98",
+            "leaf_H190",
+            "leaf_H110",
+            "force_R111",
+            "force_R56",
+            "force_R60",
+            "force_R92",
+            "force_R114",
+            "force_R115",
+            "leaf_H66",
+            "force_R113",
+            "force_R88",
+            "leaf_H95",
+            "force_R89",
+            "force_R157",
+            "force_R58",
+            "force_R110",
+            "force_R33",
+            "force_R150",
+            "force_R2",
+            "force_R122",
+            "force_R147",
+            "force_R100",
+            "force_R153",
+            "force_R76",
+            "force_R23",
+            "force_R7",
+            "force_R143",
+            "force_R67",
+            "force_R77",
+            "force_R26",
+            "force_R69",
+            "force_R1",
+            "force_R102",
+            "force_R155",
+            "force_R42",
+            "force_R70",
+            "force_R95",
+            "force_R151",
+            "force_R79",
+            "force_R128",
+            "force_R129",
+            "force_R164",
+            "force_R34",
+            "force_R99",
+            "force_R137",
+            "force_R146",
+            "force_R16",
+            "force_R3",
+            "force_R44",
+            "force_R51",
+            "force_R72",
+            "reduction_R1",
+            "reduction_R101",
+            "reduction_R104",
+            "reduction_R107",
+            "reduction_R11",
+            "reduction_R112",
+            "reduction_R115",
+            "reduction_R118",
+            "reduction_R120",
+            "reduction_R123",
+            "reduction_R126",
+            "reduction_R129",
+            "reduction_R131",
+            "reduction_R134",
+            "reduction_R137",
+            "reduction_R14",
+            "reduction_R142",
+            "reduction_R145",
+            "reduction_R148",
+            "reduction_R150",
+            "reduction_R153",
+            "reduction_R156",
+            "reduction_R159",
+            "reduction_R161",
+            "reduction_R164",
+            "reduction_R167",
+            "reduction_R18",
+            "reduction_R20",
+            "reduction_R23",
+            "reduction_R26",
+            "reduction_R29",
+            "reduction_R31",
+            "reduction_R34",
+            "reduction_R37",
+            "reduction_R4",
+            "reduction_R42",
+            "reduction_R45",
+            "reduction_R48",
+            "reduction_R50",
+            "reduction_R53",
+            "reduction_R56",
+            "reduction_R59",
+            "reduction_R61",
+            "reduction_R64",
+            "reduction_R67",
+            "reduction_R7",
+            "reduction_R72",
+            "reduction_R75",
+            "reduction_R78",
+            "reduction_R80",
+            "reduction_R83",
+            "reduction_R86",
+            "reduction_R89",
+            "reduction_R91",
+            "reduction_R94",
+            "reduction_R97"
+          ]
+        }
+      },
+      "steps": [
+        {
+          "name": "Read pinned public project checker",
+          "uses": "actions/checkout@v4",
+          "with": {
+            "repository": "lefttosolve2/open-math-agents",
+            "ref": "81a3fb8008e43c420cbd480613f289dbc845415b",
+            "persist-credentials": false,
+            "fetch-depth": 1,
+            "sparse-checkout": "tools\ndata\nreductions\nstatements\n"
+          }
+        },
+        {
+          "name": "Verify and materialize selected proof plus canonical sources",
+          "run": "set -euo pipefail\nmkdir -p proofs reductions diagnostics\ntest \"${#HELPER_COMMIT}\" = 40\ngit fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$HELPER_COMMIT\"\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/source-commit.txt\npython3 -I - <<'PIN'\nfrom pathlib import Path\nimport base64,gzip,hashlib,json,os,re,subprocess\nPIN={'path': 'diagnostics-data/high40-cap8000/index.json.gz.b64', 'sha256': '23bf28eedafd4ad49a69ba80669b9cb132d5de4b528d28b1f643b6ede504de8e', 'bytes': 88229}\nsha=lambda b:hashlib.sha256(b).hexdigest()\ndef read(pin):\n raw=subprocess.check_output(['git','show','FETCH_HEAD:'+pin['path']])\n assert len(raw)==pin['bytes'] and sha(raw)==pin['sha256'],pin['path']\n return json.loads(gzip.decompress(base64.b64decode(raw,validate=False)))\nidx=read(PIN)\nassert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()==idx['project_commit']\nassert subprocess.check_output(['git','rev-parse','HEAD:data/catalog.json'],text=True).strip()=='dfdf3b5d704e110e83e6559721093cfcd7b338d3'\nassert json.loads(Path('data/catalog.json').read_text())['meta']['upstreamCommit']==idx['fc_commit']\nfor path,want in {**idx['parents'],**idx['checker']}.items():assert sha(Path(path).read_bytes())==want,path\ncase=os.environ.get('CASE_NAME','')\nneeded=set(idx['files']) if not case else {p for p in idx['files']if p.startswith('reductions/')}\nif case:\n item=idx['cases'][case];needed.add(item['file']);Path('diagnostics/check-meta.json').write_text(json.dumps(item))\ncommon=read(idx['common']);assert all(sha(v.encode())==k for k,v in common.items())\nfor pin in idx['shards']:\n names={p for p in needed if idx['files'][p]['shard']==pin['path']}\n if not names:continue\n part=read(pin)\n for name in names:\n  assert re.fullmatch(r'(reductions|proofs)/[A-Za-z0-9_.]+[.]lean',name),name\n  value=''.join(common[z['ref']]if isinstance(z,dict)else z for z in part[name]).encode()\n  meta=idx['files'][name];assert len(value)==meta['bytes']and sha(value)==meta['sha256'],name\n  p=Path(name);p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(value)\nmodules={}\nfor folder,lib,prefix in [('reductions','OMAReductions','R_'),('statements','OMAStatements','S_')]:\n for p in sorted(Path(folder).glob('*.lean')):modules[lib+'.'+prefix+re.sub(r'[^A-Za-z0-9]','_',p.stem)]=p\nclosure={}\ndef visit(module):\n if not module.startswith(('OMAReductions.','OMAStatements.')):return\n if module in closure:return\n p=modules[module];name=str(p);want=idx['files'].get(name,{}).get('sha256',idx['parents'].get(name));assert want and sha(p.read_bytes())==want,('unfrozen import',name)\n closure[module]={'path':name,'sha256':want}\n for line in p.read_text().splitlines():\n  if line.startswith('import '):\n   for other in line.split()[1:]:visit(other)\nfor module in idx['canonical_modules']:visit(module)\nassert len(closure)==178\nPath('diagnostics/canonical-imports.json').write_text(json.dumps(closure,indent=2))\nPath('diagnostics/source-index.json').write_text(json.dumps(idx,indent=2))\nPath('diagnostics/canonical-build-targets.txt').write_text('\\n'.join(idx['canonical_modules'])+'\\n')\nif case:assert Path(item['file']).read_text().splitlines()[0]=='import '+item['import']\nprint('Verified',len(needed),'exact reconstructed files and',len(closure),'canonical imports',flush=True)\nPIN\nsha256sum tools/check.sh tools/lint.py > diagnostics/checker-before.txt\n"
+        },
+        {
+          "name": "Prepare pinned formal-conjectures",
+          "run": "set -euo pipefail\nsudo mkdir -p /mnt/oma\nsudo chown \"$(id -u):$(id -g)\" /mnt/oma\ngit init -q \"$OMA_FC\"\ngit -C \"$OMA_FC\" remote add origin https://github.com/google-deepmind/formal-conjectures\ngit -C \"$OMA_FC\" fetch -q --depth 1 origin \"$FC_COMMIT\"\ngit -C \"$OMA_FC\" checkout -q FETCH_HEAD\ntest \"$(cat \"$OMA_FC/lean-toolchain\")\" = leanprover/lean4:v4.33.1\n"
+        },
+        {
+          "name": "Restore existing fork cache if present",
+          "uses": "actions/cache/restore@v4",
+          "id": "cache",
+          "with": {
+            "path": "/mnt/oma/elan\n/mnt/oma/fc/.lake\n",
+            "key": "lean-mnt-v1-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Download pinned Lean and Mathlib on GitHub runner",
+          "env": {
+            "CACHE_HIT": "${{ steps.cache.outputs.cache-hit }}"
+          },
+          "run": "set -euo pipefail\necho \"$ELAN_HOME/bin\" >> \"$GITHUB_PATH\"\nretry() { for attempt in 1 2 3 4; do \"$@\" && return 0; echo \"setup attempt $attempt failed\"; sleep $((attempt * 20)); done; return 1; }\nif [ \"$CACHE_HIT\" != true ]; then\n  if [ ! -x \"$ELAN_HOME/bin/lake\" ]; then\n    retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o \"$RUNNER_TEMP/elan-init.sh\"\n    retry sh \"$RUNNER_TEMP/elan-init.sh\" -y --default-toolchain none\n  fi\n  cd \"$OMA_FC\"\n  retry \"$ELAN_HOME/bin/lake\" exe cache get\nfi\ncd \"$OMA_FC\"\n\"$ELAN_HOME/bin/lean\" --version\ndf -h / /mnt\nfree -m\n"
+        },
+        {
+          "name": "Restore previously compiled canonical imports",
+          "id": "imports_cache",
+          "uses": "actions/cache/restore@v4",
+          "with": {
+            "path": "/mnt/oma/fc/.lake/build",
+            "key": "oma-high40-cap8000-8da532f73c684ccadbbaf59166289acc25e8640bf819730066f34bb5bb7db2c4"
+          }
+        },
+        {
+          "name": "Verify the prepared canonical cache; no uncapped source proof",
+          "id": "imports",
+          "run": "test \"${{ steps.imports_cache.outputs.cache-hit }}\" = true\nset -euo pipefail\npython3 -I - <<'COPY'\nfrom pathlib import Path\nimport os,re,shutil\nroot=Path(os.environ['GITHUB_WORKSPACE']);fc=Path(os.environ['OMA_FC'])\nfor directory,prefix,library in [('reductions','R_','OMAReductions'),('statements','S_','OMAStatements')]:\n    dest=fc/library;dest.mkdir(exist_ok=True)\n    for source in sorted((root/directory).glob('*.lean')):\n        shutil.copyfile(source,dest/(prefix+re.sub(r'[^A-Za-z0-9]','_',source.stem)+'.lean'))\n    lake=fc/'lakefile.toml';text=lake.read_text()\n    if 'name = \"'+library+'\"' not in text:\n        lake.write_text(text+'\\n[[lean_lib]]\\nname = \"'+library+'\"\\nglobs = [\"'+library+'.+\"]\\n')\nCOPY\ncd \"$OMA_FC\"\nmodule=$(python3 -I -c 'import json,os;from pathlib import Path;print(json.loads((Path(os.environ[\"GITHUB_WORKSPACE\"])/\"diagnostics/check-meta.json\").read_text())[\"import\"])')\nlake build --no-build \"$module\" 2>&1 | tee \"$GITHUB_WORKSPACE/diagnostics/imports.log\"\n"
+        },
+        {
+          "name": "Check the exact selected target under6GiB with unmodified checker",
+          "run": "set -euo pipefail\nexport PATH=\"$ELAN_HOME/bin:$PATH\"\nsha256sum --check diagnostics/checker-before.txt\nsudo -n true\ncommand -v systemd-run\ntest -f /sys/fs/cgroup/cgroup.controllers\ngrep -q memory /sys/fs/cgroup/cgroup.controllers\npython3 -I - <<'SCRIPT'\nfrom pathlib import Path\nPath('diagnostics/check-first-layer.py').write_text('from pathlib import Path\\nimport json,re,subprocess,sys,os,hashlib\\nos.chdir(sys.argv[1])\\nline=next(x for x in Path(\\'/proc/self/cgroup\\').read_text().splitlines()if x.startswith(\\'0:\\'))\\ncg=Path(\\'/sys/fs/cgroup\\')/line.split(\\':\\',2)[2].lstrip(\\'/\\')\\nassert (cg/\\'memory.max\\').read_text().strip()==\\'6442450944\\'\\nassert (cg/\\'memory.swap.max\\').read_text().strip()==\\'0\\'\\ndef snapshot(label):\\n data={k:(cg/k).read_text().strip()for k in (\\'memory.max\\',\\'memory.swap.max\\',\\'memory.current\\',\\'memory.peak\\',\\'memory.events\\')if(cg/k).exists()}\\n Path(\\'diagnostics/\\'+label+\\'-memory.json\\').write_text(json.dumps(data,indent=2))\\n return data\\nsnapshot(\\'before\\')\\nprint(\\'Verified6GiB and zero swap before official checks; canonical reductions were import-warmed\\',flush=True)\\nfiles=[json.loads(Path(\\'diagnostics/check-meta.json\\').read_text())]\\nallowed={\\'propext\\',\\'Classical.choice\\',\\'Quot.sound\\'}\\nok=True\\nfor i,item in enumerate(files):\\n assert hashlib.sha256(Path(item[\\'file\\']).read_bytes()).hexdigest()==item[\\'sha256\\']\\n out=f\\'diagnostics/verdict-{i}.json\\'\\n r=subprocess.run([\\'/usr/bin/time\\',\\'-v\\',\\'bash\\',\\'tools/check.sh\\',item[\\'file\\'],out])\\n if not Path(out).exists():\\n  print(item[\\'file\\']+\\': no verdict\\',flush=True);ok=False;continue\\n d=json.loads(Path(out).read_text());print(json.dumps(d),flush=True)\\n hits=re.findall(r\"\\'([^\\']+)\\' depends on axioms: \\\\[([^\\\\]]*)\\\\]\",d.get(\\'log\\',\\'\\'))\\n values=[v for n,v in hits if n==d.get(\\'theorem\\')]\\n ax=bool(values) and all({x.strip() for x in v.split(\\',\\') if x.strip()}<=allowed for v in values)\\n assert hashlib.sha256(Path(item[\\'file\\']).read_bytes()).hexdigest()==item[\\'sha256\\']\\n good=r.returncode==0 and d.get(\\'verdict\\')==\\'accepted\\' and ax and d.get(\\'target\\')==item[\\'target\\'] and d.get(\\'imports\\')==item[\\'import\\']\\n ok &= good\\n print(json.dumps({\\'file\\':item[\\'file\\'],\\'accepted_exact_target\\':good,\\'allowed_axioms\\':ax}),flush=True)\\nsubprocess.run([\\'sha256sum\\',\\'--check\\',\\'diagnostics/checker-before.txt\\'],check=True)\\nafter=snapshot(\\'final\\')\\nevents=dict(line.split()for line in after[\\'memory.events\\'].splitlines())\\nok &= int(events.get(\\'oom_kill\\',\\'0\\'))==0\\nPath(\\'diagnostics/first-layer-summary.json\\').write_text(json.dumps({\\'accepted\\':ok,\\'memory_limit\\':6442450944,\\'memory\\':after},indent=2))\\nsys.exit(0 if ok else 1)')\nSCRIPT\nset +e\nsudo -n systemd-run --quiet --scope --unit=\"oma-high40-cap8000-${CASE_NAME}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.scope\"  -p MemoryMax=6G -p MemorySwapMax=0 --uid=\"$(id -u)\" --gid=\"$(id -g)\" --  /usr/bin/env ELAN_HOME=\"$ELAN_HOME\" OMA_FC=\"$OMA_FC\" PATH=\"$PATH\" LEAN_NUM_THREADS=1  /usr/bin/python3 -I \"$PWD/diagnostics/check-first-layer.py\" \"$PWD\" > diagnostics/first-layer-scope.log 2>&1\nrc=$?\nset -e\ncat diagnostics/first-layer-scope.log\nsha256sum --check diagnostics/checker-before.txt\nexit \"$rc\"\n"
+        },
+        {
+          "name": "Collect official verdicts",
+          "if": "always()",
+          "run": "python3 -I - <<'READ'\nfrom pathlib import Path\nimport json\nvalues=[json.loads(p.read_text()) for p in sorted(Path('diagnostics').glob('verdict-*.json'))]\nPath('diagnostics/all-verdicts.json').write_text(json.dumps(values,indent=2))\nprint(json.dumps([{k:v.get(k) for k in ['file','verdict','reason']} for v in values]))\nREAD\n"
+        },
+        {
+          "name": "Upload full-proof verdict",
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "high40-cap8000-${{ matrix.case }}",
+            "path": "diagnostics/",
+            "retention-days": 7,
+            "if-no-files-found": "warn"
+          }
+        }
+      ]
+    }
+  },
+  "env": {
+    "HELPER_COMMIT": "f0f7006c626a95c938426b5e51ed34f96cb0c645"
+  }
+}
