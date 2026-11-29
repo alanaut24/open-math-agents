@@ -1,0 +1,105 @@
+{
+  "name": "Erdos1052 high interval 6 GiB equivalence diagnostic",
+  "run-name": "Check high interval root and H130 under an enforced 6 GiB cap",
+  "on": {
+    "push": {
+      "branches": [
+        "oma/diagnostic-erdos1052"
+      ],
+      "paths": [
+        ".github/workflows/oma-erdos1052-high-interval-memory-6g.yml"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "erdos1052-high-interval-memory-6g",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "memory_check": {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 65,
+      "env": {
+        "ELAN_HOME": "/mnt/oma/elan",
+        "OMA_FC": "/mnt/oma/fc",
+        "HELPER_COMMIT": "732ab5de6a7b8728eb4dcf23dd58b5eca54b8c07",
+        "FC_COMMIT": "9097e2f90e66d2f6244209cb1c07f7120d17ec53",
+        "CASE_MODE": "${{ matrix.case_mode }}"
+      },
+      "steps": [
+        {
+          "name": "Read pinned public project checker",
+          "uses": "actions/checkout@v4",
+          "with": {
+            "repository": "lefttosolve2/open-math-agents",
+            "ref": "1d213f09ff9703da79f5b96896fd87d1795c032d",
+            "persist-credentials": false,
+            "fetch-depth": 1,
+            "sparse-checkout": "tools\ndata\nreductions\nstatements\n"
+          }
+        },
+        {
+          "name": "Read exact unchanged source pins",
+          "run": "set -euo pipefail\nmkdir -p proofs reductions diagnostics diagnostics-src\ngit fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$HELPER_COMMIT\"\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/proof-commit.txt\nsha256sum tools/check.sh tools/lint.py > diagnostics/checker-hashes-before.txt\npython3 -I - <<'PIN'\nfrom pathlib import Path\nimport hashlib,json,subprocess\npins = {'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H3.R1.H3.R1.lean': 'c0adc029b3f30947e228d8e4d04dd3d118b2563c4d92f485e6b524e26e77f942', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H3.R1.H3.R1.H2.R3.lean': '1689e74b7cb7443e38c296f290cfd5cda801abeacceb644a332dcee7d25e2ba5', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H3.R1.lean': '9f4bf8919d8d1fb310d04da4d2b1021ff4037a6a42fdecf97b19293d92dd2d97', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H3.R1.H3.R1.H2.R3.H2.R1.lean': '127fc3db97d2e6e7f9aacf27b6de02befa95e342243a918eeeb240f410c3d037', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H3.R1.H3.R1.H2.R3.H2.R1.H2.R1.lean': '55c795be2600e5d599e7f19f9b100b38f175f468af71af3740414a7e5c5d104f', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H3.R1.H3.R1.H2.R3.H2.R1.H2.R1.H1.lean': 'e8bab3e31eb212e496913f09ef07cc39ab69d34796497f5213e81dd30424921e', 'diagnostics-src/Erdos1052HighIntervalLargestH130DiagnosticV2.lean': 'cf7d042fd6f48cadd3f65dc2be010b2841feea5de1d79d9a8bd1869b9b6441b9'}\nfor p,want in pins.items():\n    b=subprocess.check_output(['git','show','FETCH_HEAD:'+p])\n    assert hashlib.sha256(b).hexdigest()==want,p\n    dest=Path(p);dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(b)\nPath('diagnostics/source-pins.json').write_text(json.dumps(pins,indent=2))\nprint('HASH-PINNED',len(pins),'unchanged sources',flush=True)\nPIN\n"
+        },
+        {
+          "name": "Prepare pinned formal-conjectures",
+          "run": "set -euo pipefail\nsudo mkdir -p /mnt/oma\nsudo chown \"$(id -u):$(id -g)\" /mnt/oma\ngit init -q \"$OMA_FC\"\ngit -C \"$OMA_FC\" remote add origin https://github.com/google-deepmind/formal-conjectures\ngit -C \"$OMA_FC\" fetch -q --depth 1 origin \"$FC_COMMIT\"\ngit -C \"$OMA_FC\" checkout -q FETCH_HEAD\ntest \"$(cat \"$OMA_FC/lean-toolchain\")\" = leanprover/lean4:v4.33.1\n"
+        },
+        {
+          "name": "Restore existing fork cache if present",
+          "uses": "actions/cache/restore@v4",
+          "id": "cache",
+          "with": {
+            "path": "/mnt/oma/elan\n/mnt/oma/fc/.lake\n",
+            "key": "lean-mnt-v1-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Download pinned Lean and Mathlib on GitHub runner",
+          "env": {
+            "CACHE_HIT": "${{ steps.cache.outputs.cache-hit }}"
+          },
+          "run": "set -euo pipefail\necho \"$ELAN_HOME/bin\" >> \"$GITHUB_PATH\"\nretry() { for attempt in 1 2 3 4; do \"$@\" && return 0; echo \"setup attempt $attempt failed\"; sleep $((attempt * 20)); done; return 1; }\nif [ \"$CACHE_HIT\" != true ]; then\n  if [ ! -x \"$ELAN_HOME/bin/lake\" ]; then\n    retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o \"$RUNNER_TEMP/elan-init.sh\"\n    retry sh \"$RUNNER_TEMP/elan-init.sh\" -y --default-toolchain none\n  fi\n  cd \"$OMA_FC\"\n  retry \"$ELAN_HOME/bin/lake\" exe cache get\nfi\ncd \"$OMA_FC\"\n\"$ELAN_HOME/bin/lean\" --version\ndf -h / /mnt\nfree -m\n"
+        },
+        {
+          "name": "Prepare upstream-equivalent fresh sandbox and observers",
+          "run": "set -euo pipefail\ncommand -v bwrap >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq bubblewrap >/dev/null; }\nsudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0 || true\nsudo -n true\ncommand -v systemd-run\ntest -f /sys/fs/cgroup/cgroup.controllers\ngrep -q memory /sys/fs/cgroup/cgroup.controllers\nmkdir -p /mnt/oma/memory-case/out /mnt/oma/memory-case/root /mnt/oma/memory-case/up/.lake/packages\ncase_dir=/mnt/oma/memory-case\ncp -al tools data reductions statements \"$case_dir/root/\"\ncp -a proofs diagnostics-src \"$case_dir/root/\"\nmkdir -p \"$case_dir/root/diagnostics\"\n(cd \"$OMA_FC\" && tar --exclude=./.lake -cf - .) | tar -xf - -C \"$case_dir/up\"\ncp -a \"$OMA_FC/.lake/build\" \"$case_dir/up/.lake/build\"\npython3 -I - <<'SCRIPTS'\nfrom pathlib import Path\ninner = '#!/usr/bin/env bash\\nset -uo pipefail\\nmode=$1\\ncd /work/root\\n/usr/bin/time -v bash tools/check.sh proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H1.R1.H1.R1.H2.R1.H3.R1.H3.R1.H2.R3.H2.R1.H2.R1.H1.lean /work/out/root-verdict.json\\nroot_rc=$?\\npython3 -I - <<\\'ROOT\\'\\nfrom pathlib import Path\\nimport json,sys\\np=Path(\\'/work/out/root-verdict.json\\')\\nd=json.loads(p.read_text()) if p.exists() else {\\'verdict\\':\\'missing\\'}\\nprint(\\'ROOT_CHECK\\',json.dumps(d),flush=True)\\nsys.exit(0 if d.get(\\'verdict\\')==\\'accepted\\' else 1)\\nROOT\\naudit_rc=$?\\nif [ \"$root_rc\" -ne 0 ] || [ \"$audit_rc\" -ne 0 ]; then exit 1; fi\\nif [ \"$mode\" = root_h1 ]; then exit 0; fi\\ncp diagnostics-src/Erdos1052HighIntervalLargestH130DiagnosticV2.lean \"$OMA_FC/OMAHighIntervalLargestH130Diagnostic.lean\"\\ncd \"$OMA_FC\"\\n/usr/bin/time -v timeout -k 20 1800 lake env lean --profile OMAHighIntervalLargestH130Diagnostic.lean > /work/out/h130.log 2>&1\\nrc=$?\\nprintf \\'%s\\\\n\\' \"$rc\" > /work/out/h130-exit.txt\\ncat /work/out/h130.log\\npython3 -I - <<\\'AUDIT\\'\\nfrom pathlib import Path\\nimport json,re,sys\\ntarget=\\'Erdos1052HighIntervalLargestLeaf.explicit_graph_excluded\\'\\nlog=Path(\\'/work/out/h130.log\\').read_text()\\nrc=int(Path(\\'/work/out/h130-exit.txt\\').read_text())\\nm=re.search(r\"\\'\"+re.escape(target)+r\"\\' depends on axioms: \\\\[(.*?)\\\\]\",log,re.S)\\naxioms=set(x.strip() for x in m.group(1).replace(\\'\\\\n\\',\\' \\').split(\\',\\')) if m else None\\nok=rc==0 and axioms is not None and axioms <= {\\'propext\\',\\'Classical.choice\\',\\'Quot.sound\\'} and not re.search(r\\'\\\\berror(?:\\\\(|:)\\',log)\\nd={\\'scope\\':\\'Unchanged generic H130; not a public target proof\\',\\'target\\':target,\\'compile_exit\\':rc,\\'axioms\\':sorted(axioms or []),\\'accepted\\':ok}\\nPath(\\'/work/out/h130-verdict.json\\').write_text(json.dumps(d,indent=2))\\nprint(\\'H130_CHECK\\',json.dumps(d),flush=True)\\nsys.exit(0 if ok else 1)\\nAUDIT\\n'\nsupervisor = '#!/usr/bin/env bash\\nset -uo pipefail\\ncase_dir=$1\\nfc=$2\\nelan=$3\\nmode=$4\\ncg_rel=$(awk -F: \\'$1==\"0\" {print $3}\\' /proc/self/cgroup)\\ncg=/sys/fs/cgroup$cg_rel\\nprintf \\'%s\\\\n\\' \"$cg\" > \"$case_dir/out/cgroup-path.txt\"\\ncat /proc/self/cgroup > \"$case_dir/out/process-cgroup.txt\"\\nsnapshot() {\\n  local label=$1\\n  for name in memory.max memory.swap.max memory.current memory.peak memory.stat memory.events memory.events.local; do\\n    if [ -r \"$cg/$name\" ]; then cat \"$cg/$name\" > \"$case_dir/out/$label-$name\"; fi\\n  done\\n}\\nsnapshot before\\ntest \"$(cat \"$cg/memory.max\")\" = 6442450944 || exit 97\\ntest \"$(cat \"$cg/memory.swap.max\")\" = 0 || exit 98\\nprintf \\'6 GiB memory cap verified; swap limit zero\\\\n\\' > \"$case_dir/out/cap-verified.txt\"\\n/usr/bin/time -v timeout -k 30 3400 bwrap --unshare-all --die-with-parent --new-session --clearenv \\\\\\n  --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/sbin /sbin --symlink usr/lib /lib --symlink usr/lib64 /lib64 \\\\\\n  --ro-bind /etc /etc --proc /proc --dev /dev --tmpfs /tmp \\\\\\n  --ro-bind \"$elan\" \"$elan\" \\\\\\n  --bind \"$case_dir/up\" \"$fc\" --ro-bind \"$fc/.lake/packages\" \"$fc/.lake/packages\" \\\\\\n  --ro-bind \"$case_dir/root\" /work/root --bind \"$case_dir/out\" /work/out --chdir /work/root \\\\\\n  --setenv PATH \"$elan/bin:/usr/bin:/bin\" --setenv HOME /tmp --setenv LANG C.UTF-8 \\\\\\n  --setenv ELAN_HOME \"$elan\" --setenv OMA_FC \"$fc\" \\\\\\n  bash diagnostics/memory-inner.sh \"$mode\"\\nrc=$?\\nprintf \\'%s\\\\n\\' \"$rc\" > \"$case_dir/out/sandbox-exit.txt\"\\nsnapshot after\\nexit \"$rc\"\\n'\nPath('/mnt/oma/memory-case/root/diagnostics/memory-inner.sh').write_text(inner)\nPath('/mnt/oma/memory-case/supervisor.sh').write_text(supervisor)\nSCRIPTS\nuname -a > diagnostics/kernel.txt\ncat /proc/meminfo > diagnostics/runner-meminfo-before.txt\nsha256sum --check diagnostics/checker-hashes-before.txt\n"
+        },
+        {
+          "name": "Run inside enforced 6 GiB scope without swap",
+          "run": "set -uo pipefail\ncase_dir=/mnt/oma/memory-case\nunit=\"oma-high-6g-${CASE_MODE}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.scope\"\n# Same upstream batch mechanism, with a named unit solely to observe counters.\n# Failure to create/enforce this scope is a failed diagnostic, never an uncapped retry.\nsudo -n systemd-run --quiet --scope --unit=\"$unit\" -p MemoryMax=6G -p MemorySwapMax=0 \\\n  --uid=\"$(id -u)\" --gid=\"$(id -g)\" -- \\\n  bash \"$case_dir/supervisor.sh\" \"$case_dir\" \"$OMA_FC\" \"$ELAN_HOME\" \"$CASE_MODE\" \\\n  > \"$case_dir/out/scope.log\" 2>&1 &\nscope_pid=$!\nwhile kill -0 \"$scope_pid\" 2>/dev/null; do\n  cg_rel=$(systemctl show \"$unit\" -p ControlGroup --value 2>/dev/null || true)\n  if [ -n \"$cg_rel\" ] && [ -d \"/sys/fs/cgroup$cg_rel\" ]; then\n    cg=\"/sys/fs/cgroup$cg_rel\"\n    printf '%s\\n' \"$cg\" > \"$case_dir/out/observed-cgroup-path.txt\"\n    for name in memory.max memory.swap.max memory.current memory.peak memory.stat memory.events memory.events.local; do\n      if [ -r \"$cg/$name\" ]; then cat \"$cg/$name\" > \"$case_dir/out/last-$name\"; fi\n    done\n    printf '%s %s\\n' \"$(date -u +%s)\" \"$(cat \"$cg/memory.current\" 2>/dev/null || echo vanished)\" >> \"$case_dir/out/memory-current-samples.txt\"\n  fi\n  sleep 1\ndone\nwait \"$scope_pid\"\nrc=$?\nprintf '%s\\n' \"$rc\" > \"$case_dir/out/scope-exit.txt\"\ncat \"$case_dir/out/scope.log\"\nsha256sum --check diagnostics/checker-hashes-before.txt\nhash_rc=$?\ncp -a \"$case_dir/out/.\" diagnostics/\ntest -f diagnostics/cap-verified.txt || exit 97\ntest \"$hash_rc\" -eq 0 || exit \"$hash_rc\"\nexit \"$rc\"\n"
+        },
+        {
+          "name": "Summarize cgroup counters and mathematical verdicts",
+          "if": "always()",
+          "run": "python3 -I - <<'REPORT'\nfrom pathlib import Path\nimport json,os\np=Path('diagnostics')\ndef read(name):\n    f=p/name\n    return f.read_text().strip() if f.exists() else None\nevents={}\nfor prefix in ('before','after','last'):\n    s=read(prefix+'-memory.events')\n    if s: events[prefix]={k:int(v) for k,v in (row.split() for row in s.splitlines())}\nd={'mode':os.environ['CASE_MODE'],'memory_limit_bytes':6442450944,'swap_limit_bytes':0,\n   'enforcement_verified':(p/'cap-verified.txt').exists(),'scope_exit':read('scope-exit.txt'),\n   'sandbox_exit':read('sandbox-exit.txt'),'memory_peak_bytes':read('after-memory.peak') or read('last-memory.peak'),\n   'events':events,'kernel':read('kernel.txt'),'source_commit':read('proof-commit.txt'),\n   'root_verdict':json.loads(read('root-verdict.json')) if read('root-verdict.json') else None,\n   'h130_verdict':json.loads(read('h130-verdict.json')) if read('h130-verdict.json') else None}\n(p/'memory-cap-summary.json').write_text(json.dumps(d,indent=2))\nprint(json.dumps(d),flush=True)\nREPORT\n"
+        },
+        {
+          "name": "Upload memory and proof diagnostics",
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "high-interval-memory-6g-${{ matrix.case_mode }}",
+            "path": "diagnostics/",
+            "retention-days": 7,
+            "if-no-files-found": "warn"
+          }
+        }
+      ],
+      "strategy": {
+        "fail-fast": false,
+        "max-parallel": 2,
+        "matrix": {
+          "case_mode": [
+            "root_h1",
+            "h130_generic"
+          ]
+        }
+      }
+    }
+  }
+}
