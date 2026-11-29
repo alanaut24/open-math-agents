@@ -1,0 +1,115 @@
+{
+  "name": "oma-erdos1052-broad-small-closures",
+  "run-name": "Check three small supporting Erdos1052 closures",
+  "on": {
+    "push": {
+      "branches": [
+        "oma/diagnostic-erdos1052"
+      ],
+      "paths": [
+        ".github/workflows/oma-erdos1052-broad-small-closures.yml"
+      ]
+    }
+  },
+  "permissions": {
+    "contents": "read"
+  },
+  "concurrency": {
+    "group": "oma-erdos1052-broad-small-closures",
+    "cancel-in-progress": false
+  },
+  "jobs": {
+    "official-check": {
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 90,
+      "strategy": {
+        "fail-fast": false,
+        "max-parallel": 3,
+        "matrix": {
+          "include": [
+            {
+              "name": "bounded_prime_factors",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H2.R1.H4.R1.H4.R1.H2.R1.H2.R1.H2.R1.H3.lean",
+              "module": "OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H2_R1_H4_R1_H4_R1_H2_R1_H2_R1_H2_R1",
+              "target": "OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H2_R1_H4_R1_H4_R1_H2_R1_H2_R1_H2_R1.H3"
+            },
+            {
+              "name": "unitary_product",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H3.R1.H1.R1.H1.R3.H1.R3.H2.R2.H1.lean",
+              "module": "OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H3_R1_H1_R1_H1_R3_H1_R3_H2_R2",
+              "target": "OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H3_R1_H1_R1_H1_R3_H1_R3_H2_R2.H1"
+            },
+            {
+              "name": "fermat_divisor_257",
+              "file": "proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H3.R1.H1.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.lean",
+              "module": "OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H3_R1_H1_R1_H2_R1_H2_R1_H4_R1_H2_R1",
+              "target": "OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H3_R1_H1_R1_H2_R1_H2_R1_H4_R1_H2_R1.H2"
+            }
+          ]
+        }
+      },
+      "env": {
+        "ELAN_HOME": "/mnt/oma/elan",
+        "OMA_FC": "/mnt/oma/fc",
+        "LEAN_NUM_THREADS": "1",
+        "HELPER_COMMIT": "0fba0890c1715add2b4c5949d3598c9aa609c4fb",
+        "FC_COMMIT": "9097e2f90e66d2f6244209cb1c07f7120d17ec53",
+        "PROOF_FILE": "${{ matrix.file }}",
+        "PARENT_MODULE": "${{ matrix.module }}",
+        "EXPECTED_TARGET": "${{ matrix.target }}"
+      },
+      "steps": [
+        {
+          "name": "Read fresh pinned public project",
+          "uses": "actions/checkout@v4",
+          "with": {
+            "repository": "lefttosolve2/open-math-agents",
+            "ref": "81a3fb8008e43c420cbd480613f289dbc845415b",
+            "persist-credentials": false,
+            "fetch-depth": 1,
+            "sparse-checkout": "tools\ndata\nreductions\nstatements\n"
+          }
+        },
+        {
+          "name": "Read exact proof sources and audit all canonical ancestors",
+          "run": "set -euo pipefail\nmkdir -p proofs diagnostics\ntest \"${#HELPER_COMMIT}\" = 40\ngit fetch -q --no-tags --depth 1 https://github.com/alanaut24/open-math-agents.git \"$HELPER_COMMIT\"\ntest \"$(git rev-parse FETCH_HEAD)\" = \"$HELPER_COMMIT\"\ngit rev-parse HEAD > diagnostics/project-commit.txt\ngit rev-parse FETCH_HEAD > diagnostics/proof-commit.txt\npython3 -I - <<'PIN'\nfrom pathlib import Path\nimport hashlib,json,os,re,subprocess\nproofs={'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H2.R1.H4.R1.H4.R1.H2.R1.H2.R1.H2.R1.H3.lean': 'b13e8ace5d4524574b9f3883d2f1b2a640fc79498134a1cef2c3bff6e3c41f98', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H3.R1.H1.R1.H1.R3.H1.R3.H2.R2.H1.lean': '0bdda1f7c120f21d765e93adb24c2208ca8928453b32dbdc62ef314bca7800ec', 'proofs/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H3.R1.H1.R1.H2.R1.H2.R1.H4.R1.H2.R1.H2.lean': 'ef761a00f636cf1d4802b1176c12d5f46216fb903daba87e1bc8501c6a520a68'}\nparents={'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H2.R1.H4.R1.H4.R1.H2.R1.H2.R1.H2.R1.lean': '80a1df70da7c40ee0dcb75e3698ca40d8a4a14fb93ff591394c6a033aa328632', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H3.R1.H1.R1.H1.R3.H1.R3.H2.R2.lean': 'ccc77d53924be940258456f2eaffdaa8f6e4716b47c5cc8313c4a2f556530ea2', 'reductions/Erdos1052.erdos_1052.R1.H2.R1.H1.R1.H3.R1.H1.R1.H2.R1.H2.R1.H4.R1.H2.R1.lean': '050b98c3c69c9a62b7e16401777303cf0d091a1fa7e2f5f55b25a3cc756aa2b1'}\nchecker={'tools/check.sh': '62219ed98f0e0247641baf88bf21b746557592efcfc0602091be46540d04511d', 'tools/lint.py': 'f662e67961ca158b16f54db770677883331650ee17f1b43dd5d6af1187cc5d34'}\nassert subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()=='81a3fb8008e43c420cbd480613f289dbc845415b'\nassert subprocess.check_output(['git','rev-parse','HEAD:data/catalog.json'],text=True).strip()=='dfdf3b5d704e110e83e6559721093cfcd7b338d3'\nassert json.loads(Path('data/catalog.json').read_text())['meta']['upstreamCommit']=='9097e2f90e66d2f6244209cb1c07f7120d17ec53'\nfor p,want in {**parents,**checker}.items():\n    assert hashlib.sha256(Path(p).read_bytes()).hexdigest()==want,p\nfor p,want in proofs.items():\n    b=subprocess.check_output(['git','show','FETCH_HEAD:'+p])\n    assert hashlib.sha256(b).hexdigest()==want,p\n    dest=Path(p);dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(b)\n# Match check.sh's sorted-copy behavior, then audit every transitive OMA import.\nmodules={}\nfor directory,lib,prefix in [('reductions','OMAReductions','R_'),('statements','OMAStatements','S_')]:\n    for p in sorted(Path(directory).glob('*.lean')):\n        modules[lib+'.'+prefix+re.sub(r'[^A-Za-z0-9]','_',p.stem)]=p\nclosure={}\ndef visit(module):\n    if not module.startswith(('OMAReductions.','OMAStatements.')): return\n    assert module in modules,('missing canonical import',module)\n    if module in closure:return\n    p=modules[module];body=p.read_text()\n    closure[module]={'path':str(p),'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}\n    for line in body.splitlines():\n        if line.startswith('import '):\n            for m in line.split()[1:]: visit(m)\nvisit(os.environ['PARENT_MODULE'])\nassert os.environ['PROOF_FILE'] in proofs\nbody=Path(os.environ['PROOF_FILE']).read_text()\nassert ('import '+os.environ['PARENT_MODULE']) in body.splitlines()\nfor line in body.splitlines():\n    if line.startswith('import '):\n        for m in line.split()[1:]:visit(m)\nPath('diagnostics/source-pins.json').write_text(json.dumps({'upstream':'81a3fb8008e43c420cbd480613f289dbc845415b','proofs':proofs,'parents':parents,'checker':checker},indent=2))\nPath('diagnostics/canonical-import-closure.json').write_text(json.dumps(closure,indent=2))\nprint('All exact parent sources and',len(closure),'canonical imports present at pinned main',flush=True)\nPIN\nsha256sum tools/check.sh tools/lint.py > diagnostics/checker-hashes-before.txt\n"
+        },
+        {
+          "name": "Prepare pinned formal-conjectures",
+          "run": "set -euo pipefail\nsudo mkdir -p /mnt/oma\nsudo chown \"$(id -u):$(id -g)\" /mnt/oma\ngit init -q \"$OMA_FC\"\ngit -C \"$OMA_FC\" remote add origin https://github.com/google-deepmind/formal-conjectures\ngit -C \"$OMA_FC\" fetch -q --depth 1 origin \"$FC_COMMIT\"\ngit -C \"$OMA_FC\" checkout -q FETCH_HEAD\ntest \"$(cat \"$OMA_FC/lean-toolchain\")\" = leanprover/lean4:v4.33.1\n"
+        },
+        {
+          "name": "Restore existing fork cache if present",
+          "uses": "actions/cache/restore@v4",
+          "id": "cache",
+          "with": {
+            "path": "/mnt/oma/elan\n/mnt/oma/fc/.lake\n",
+            "key": "lean-mnt-v1-9097e2f90e66d2f6244209cb1c07f7120d17ec53"
+          }
+        },
+        {
+          "name": "Download pinned Lean and Mathlib on GitHub runner",
+          "env": {
+            "CACHE_HIT": "${{ steps.cache.outputs.cache-hit }}"
+          },
+          "run": "set -euo pipefail\necho \"$ELAN_HOME/bin\" >> \"$GITHUB_PATH\"\nretry() { for attempt in 1 2 3 4; do \"$@\" && return 0; echo \"setup attempt $attempt failed\"; sleep $((attempt * 20)); done; return 1; }\nif [ \"$CACHE_HIT\" != true ]; then\n  if [ ! -x \"$ELAN_HOME/bin/lake\" ]; then\n    retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o \"$RUNNER_TEMP/elan-init.sh\"\n    retry sh \"$RUNNER_TEMP/elan-init.sh\" -y --default-toolchain none\n  fi\n  cd \"$OMA_FC\"\n  retry \"$ELAN_HOME/bin/lake\" exe cache get\nfi\ncd \"$OMA_FC\"\n\"$ELAN_HOME/bin/lean\" --version\ndf -h / /mnt\nfree -m\n"
+        },
+        {
+          "name": "Run exact unmodified official checker and print verdict immediately",
+          "run": "set -euo pipefail\nexport PATH=\"$ELAN_HOME/bin:$PATH\"\nsha256sum --check diagnostics/checker-hashes-before.txt\npython3 -I - <<'CHECK'\nfrom pathlib import Path\nimport json,os,subprocess,sys\np=Path('diagnostics/verdict.json')\nr=subprocess.run(['/usr/bin/time','-v','bash','tools/check.sh',os.environ['PROOF_FILE'],str(p)])\nif not p.exists():\n print('No official verdict was produced',flush=True);sys.exit(1)\nd=json.loads(p.read_text());print(json.dumps(d),flush=True)\nsubprocess.run(['sha256sum','--check','diagnostics/checker-hashes-before.txt'],check=True)\nassert d.get('target')==os.environ['EXPECTED_TARGET'],d\nassert d.get('imports')==os.environ['PARENT_MODULE'],d\nsys.exit(0 if r.returncode==0 and d.get('verdict')=='accepted' else 1)\nCHECK\n"
+        },
+        {
+          "name": "Upload official verdict and exact-source audit",
+          "if": "always()",
+          "uses": "actions/upload-artifact@v4",
+          "with": {
+            "name": "erdos1052-broad-small-${{ matrix.name }}",
+            "path": "diagnostics/",
+            "retention-days": 7,
+            "if-no-files-found": "warn"
+          }
+        }
+      ]
+    }
+  }
+}
